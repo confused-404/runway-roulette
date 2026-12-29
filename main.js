@@ -85,6 +85,7 @@ function update(){
  $('flights').append(el);tags.set(a.id,el)
  }
  el.classList.toggle('selected',a.id===selected)
+ el.classList.toggle('parked',a.state==='At gate')
  const bar=el.querySelector('b'),f=a.fuel/types[a.kind][2]
  bar.style.width=f*100+'%';bar.style.background=f<.25?'#ff5348':f<.55?'#ffc22b':'#61ed86'
  if(a.remaining){bar.style.width=(1-a.remaining/a.duration)*100+'%';bar.style.background='#ffc22b'}
@@ -186,7 +187,8 @@ function showFlight(p){
 }
 const groundTrace=document.createElementNS('http://www.w3.org/2000/svg','svg')
 groundTrace.id='ground-trace'
-groundTrace.innerHTML='<path class="outline"/><path class="line"/><path class="flow"/><g/>'
+groundTrace.innerHTML='<defs><mask id="plane-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="white"/><circle id="plane-cut" fill="black"/></mask></defs><g mask="url(#plane-mask)"><path class="outline"/><path class="line"/><path class="flow"/></g><g/>'
+const cut=groundTrace.querySelector('#plane-cut')
 sketch.before(groundTrace)
 let hoverGate=null,taxiKey='',drawing=false
 function clearTrace(){
@@ -309,6 +311,10 @@ function frame(t){
  $('toast').textContent=t<until?message:s.ttl>0?s.notice:wake>0?'Wake turbulence • '+Math.ceil(wake)+'s':noGate?'No free compatible stand · Launch a departure':s.phase==='ready'?'Drag a flight to draw or pick an approach · Click a gate to land':s.time<=15&&s.shift<maxShifts(s)?'Board in '+Math.ceil(s.time)+'s':busy(s)&&airfield(s).runways.length===1?'Runway busy • '+busy(s).id:''
  render(s.planes,selected,t/1000,(p,x,y,r)=>{
  const el=tags.get(p.id)
+ if(p.id===selected){
+  cut.setAttribute('cx',x);cut.setAttribute('cy',y)
+  cut.setAttribute('r',airborne(p)?0:r*.95)
+ }
  el.style.transform='translate('+x+'px,'+y+'px)'
  el.style.setProperty('--r',r+'px')
  },s)

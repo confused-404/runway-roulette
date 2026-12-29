@@ -50,6 +50,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Added a controller go-around before touchdown, smooth climb to holding, fuel cost, tower collision checks on drawn paths and automatic wave-off for an obstructed approach after a vote. | All 41 tests passed. A Chromium flight on 27R went around, released its gate and rejoined for 27L. |
 | 2026-12-29 | Added a Quiet skies pact. Each jet movement can earn a quiet bonus or generate a report from the most exposed residential block. A third report incurs a fine. | Tests covered stacked estate rules, quiet movements, physical residential lots and aborted approaches. |
 | 2026-12-29 | Separated passenger widebodies from freight jets and added a second cargo terminal, D2 apron and independent pallet loaders. | A generated mixed fleet used the correct stands, D2 supported both a direct 09R arrival and a de-iced departure, and two loaders worked alongside the baggage crew. |
+| 2026-12-29 | Animated instanced ramp vehicles, pallet lifts, baggage carts, fuel hoses and de-icing, aligned parked headings and batched each plane into one mesh. | Five aircraft servicing simultaneously with ambient traffic used 17 draw calls at 1536×864. Checked the service animation and spray at close zoom. These are first-pass animations with timer bars. |
 
 ## Verification and limits
 

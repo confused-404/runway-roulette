@@ -1,11 +1,12 @@
 import * as T from 'three'
+import {rampAnimation} from './ramp.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const scene = new T.Scene(), camera = new T.OrthographicCamera(-18,18,10,-10,.1,120)
 const lowGraphics = new URLSearchParams(location.search).get('graphics') === 'low'
 const renderer = new T.WebGLRenderer({antialias:!lowGraphics,canvas:document.querySelector('#world')})
-import {airfield} from './airfield.js'
+import {airfield,standBy} from './airfield.js'
 import {buildCity,traffic} from './city.js'
 renderer.setPixelRatio(lowGraphics?.75:Math.min(devicePixelRatio,1.5))
 camera.position.set(0,50,15)
@@ -15,7 +16,7 @@ scene.background=new T.Color(0x87bf93)
 const sun=new T.DirectionalLight(0xfff1dc,1.95)
 sun.position.set(-20,36,15)
 scene.add(sun,new T.HemisphereLight(0xfffaff,0x93a1c7,1.85))
-const animateTraffic=traffic(scene)
+const animateTraffic=traffic(scene),animateRamp=rampAnimation(scene)
 let cityKey,disposeCity
 const pi=Math.PI, white=0xfff9e7, red=0xf34235, ink=0x183451, glass=0x2484aa, gold=0xffb41c
 const materials=new Map()
@@ -28,18 +29,21 @@ const box=(g,c,x,y,z,w,h,d,r=0)=>mesh(g,r?new RoundedBoxGeometry(w,h,d,1,r):new 
 const ball=(g,c,x,y,z,w,h=w,d=w,n=1)=>mesh(g,new T.IcosahedronGeometry(1,n).scale(w,h,d),c,x,y,z)
 const cyl=(g,c,x,y,z,r,h,b=r,n=16)=>mesh(g,new T.CylinderGeometry(r,b,h,n),c,x,y,z)
 function group(g,x,y,z){const a=new T.Group();a.position.set(x,y,z);g.add(a);return a}
+const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.83,flatShading:true})
 function batch(g){
  g.updateMatrixWorld()
- const byMat=new Map()
+ const parts=[]
  g.traverse(o=>{
  if(!o.isMesh)return
- const a=byMat.get(o.material)||[]
  const geo=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()
- a.push(geo.applyMatrix4(o.matrixWorld))
- byMat.set(o.material,a)
+ geo.applyMatrix4(o.matrixWorld)
+ const data=new Float32Array(geo.getAttribute('position').count*3)
+ for(let i=0;i<data.length;i+=3)o.material.color.toArray(data,i)
+ geo.setAttribute('color',new T.BufferAttribute(data,3))
+ parts.push(geo)
  })
  g.clear()
- byMat.forEach((a,c)=>mesh(g,mergeGeometries(a),c,0,0,0))
+ mesh(g,mergeGeometries(parts),skin,0,0,0)
 }
 function texture(w,h,paint){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
@@ -52,7 +56,7 @@ const shadowMap=texture(64,64,c=>{
  fade.addColorStop(0,'#0c1a3ac9');fade.addColorStop(1,'#0c1a3a00')
  c.fillStyle=fade;c.fillRect(0,0,64,64)
 })
-const shade=new T.MeshBasicMaterial({map:shadowMap,opacity:.66,transparent:true,depthWrite:false,depthTest:false})
+const shade=new T.MeshBasicMaterial({map:shadowMap,opacity:.66,transparent:true,depthWrite:false,depthTest:true})
 const shadows=Array.from({length:5},()=>{
  const m=new T.Mesh(new T.PlaneGeometry(1,1),shade);m.rotation.x=-pi/2;scene.add(m);return m
 })
@@ -148,9 +152,10 @@ resize();window.addEventListener('resize',resize)
 let previousFrame
 
 export function render(planes,selected,now,label,s={seed:5,deal:''}){
- const key=airfield(s).key
+ const plan=airfield(s),key=plan.key
  if(key!==cityKey){disposeCity?.();disposeCity=buildCity(scene,s);cityKey=key}
  animateTraffic(now)
+ animateRamp(s,planes,plan,now)
  shadows.forEach(m=>m.visible=false)
  const frames=previousFrame===undefined?1:(now-previousFrame)*60
  previousFrame=now
@@ -162,6 +167,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  for(const p of planes){
  const target=position(p),air=['Holding','Inbound'].includes(p.state)
  let g=fleet.get(p.id)
+ const created=!g
  if(!g){
  const model=p.freighter?'freight':p.kind
  if(!models.has(model))models.set(model,airplane(types[p.kind][1],p.freighter))
@@ -178,9 +184,17 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  angle=Math.atan2(4.7*Math.sin(a),6.2*Math.cos(a))
  }else{
  const next=position({...p,age:p.age+.01})
- if(Math.abs(next[0]-target[0])+Math.abs(next[2]-target[2])>.001)angle=Math.atan2(target[2]-next[2],next[0]-target[0])
+ const stand=p.gate&&standBy(plan,p.gate)
+ if(stand&&(p.state==='At gate'||p.state==='Departing'&&Math.hypot(stand.at[0]-pos.x,stand.at[1]-pos.z)<.8)){
+  angle=Math.atan2(stand.join[1]-stand.at[1],stand.at[0]-stand.join[0])
+ }else if(Math.abs(next[0]-target[0])+Math.abs(next[2]-target[2])>.001)angle=Math.atan2(target[2]-next[2],next[0]-target[0])
+ else if(p.state==='Departing'&&p.wait&&p.padIndex>0){
+  const entry=p.track[p.padIndex-1],pad=p.track[p.padIndex]
+  angle=Math.atan2(entry[1]-pad[1],pad[0]-entry[0])
+ }
  g.rotation.z=0
  }
+ if(created)g.rotation.y=angle
  g.rotation.y+=(1-.86**frames)*Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y))
  g.position.lerp(pos,1-.76**frames)
  const size=Math.min(1,.52+Math.max(0,pos.y-.4)*.24)*(p.kind===4?1.16:1)
@@ -189,7 +203,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  sh.visible=true;sh.position.set(g.position.x+pos.y*.14,.24,g.position.z+pos.y*.09)
  sh.scale.set(3*size,2.5*size,1)
  if(p.id===selected){
- ring.visible=true;ring.position.copy(g.position);ring.position.y-=.32;ring.scale.setScalar(size)
+ ring.visible=true;ring.position.copy(g.position);ring.position.y=Math.max(.265,g.position.y-.32);ring.scale.setScalar(size)
 
  }
  const v=g.position.clone().project(camera)
