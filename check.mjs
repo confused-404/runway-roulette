@@ -5,6 +5,7 @@ const errors=[]
 async function open(url,width,height,room){
  const p=await browser.newPage({viewport:{width,height}})
  p.setDefaultTimeout(30000)
+ p.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('Shader Error'))errors.push(msg.text())})
  p.on('pageerror',e=>errors.push(e))
  await p.goto(url)
  if(room){
@@ -32,11 +33,13 @@ try{
  await page.waitForFunction(w=>document.querySelector('.selected').offsetWidth===w,before)
  await friend.keyboard.press('ArrowRight')
  await friend.waitForSelector('.selected:has-text("FL118")')
+ await friend.waitForSelector('.peer:has-text("P1")')
  await page.click('#team')
  await page.click('[data-pass="2"]')
  await friend.waitForSelector('.selected:has-text("P2")')
  await page.click('#clear')
- await friend.click('#clear')
+ await friend.click('.route:has-text("North")')
+ await friend.click('.stand:has-text("Gate B")')
  await page.waitForSelector('.tag:has-text("Landing")')
  // Flight tags move continuously, so Playwright cannot wait for a stable box.
  await page.locator('.tag:has-text("FL118") div').click({force:true})

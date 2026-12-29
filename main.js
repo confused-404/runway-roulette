@@ -2,8 +2,8 @@ import '@fontsource/lilita-one/latin-400.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
-import {render} from './scene.js'
-import {types,busy,services} from './game.js'
+import {render,ground,screen} from './scene.js'
+import {types,busy,services,fix,gates,district} from './game.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -21,6 +21,7 @@ ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'
 ws.onclose=e=>show('lost','<h2>'+(e.code===4001?'Crew is full':e.code===4004?'Room not found':'Tower disconnected')+'</h2><button id="retry">Reconnect</button><button id="new">Back to lobby</button>',false)
 ws.onmessage=e=>{
  const data=JSON.parse(e.data)
+ if(data.pointers){syncPointers(data.pointers);return}
  if(data.id){
  me=data.id;code=data.code
  history.replaceState(null,'','#'+code)
@@ -32,12 +33,14 @@ ws.onmessage=e=>{
  if(!data.game)return
  state=data.game;crew=data.crew
  if(!state.planes.some(p=>p.id===selected)){selected=state.planes[0]?.id;if(selected)send("select")}
+ for(const [id,el] of peers)if(!crew.some(c=>c.id===id)){el.remove();peers.delete(id)}
  update()
 }
 }
 function toast(text){message=text;until=performance.now()+2200}
 function update(){
  const s=state,p=s.planes.find(a=>a.id===selected)
+ $('shift').textContent='Shift '+s.shift+'/2'
  $('points').textContent=s.score
  $('time').textContent=new Date(Math.ceil(s.time)*1000).toISOString().slice(14,19)
  Array.from($('hearts').children).forEach((el,i)=>el.style.opacity=i<s.lives?1:.2)
@@ -64,24 +67,72 @@ function update(){
  el.classList.toggle('selected',a.id===selected)
  const bar=el.querySelector('b'),f=a.fuel/types[a.kind][2]
  bar.style.width=f*100+'%';bar.style.background=f<.25?'#ff5348':f<.55?'#ffc22b':'#61ed86'
- if(a.remaining){bar.style.width=(1-a.remaining/3)*100+'%';bar.style.background='#ffc22b'}
+ if(a.remaining){bar.style.width=(1-a.remaining/a.duration)*100+'%';bar.style.background='#ffc22b'}
  el.querySelector('span').hidden=!a.remaining&&!['Inbound','Holding'].includes(a.state)
  const status=a.state==='At gate'?(services[a.step]||'Ready'):a.state
  el.querySelector('small').textContent=(a.owner?' P'+a.owner:'')+(status==='Inbound'?'':' '+status)
  }
+ updateMap(s,p,active)
  modalUpdate()
+}
+const pins=[],peers=new Map()
+function pin(kind,label,click){
+ const el=document.createElement('button')
+ el.className='pin '+kind;el.textContent=label;el.onclick=click
+ document.body.append(el);pins.push(el);return el
+}
+const routes=[-1,1].map(side=>pin('route','',()=>send('route',selected,side)))
+const stands=[-5,-1,3,7].map((x,i)=>pin('stand','Gate '+'ABCD'[i],()=>send('clear',selected,x)))
+function updateMap(s,p,active){
+ routes.forEach((el,i)=>{
+ const side=i?1:-1
+ const [,y,z]=fix(s.seed,side)
+ el.world=[-11,z,y]
+ el.hidden=!active
+ el.disabled=s.deal==='casino'&&side===district(s.seed)
+ el.textContent=(i?'South':'North')+(el.disabled?' ×':side===district(s.seed)?' +2s':'')
+ el.classList.toggle('chosen',p?.route===side)
+ })
+ stands.forEach((el,i)=>{
+ const gate=gates(s)[i]
+ el.hidden=!active||gate===undefined||s.planes.some(a=>a.gate===gate)
+ el.world=[gate,-3.6,.4]
+ })
+}
+function syncPointers(list){
+ for(const [id,x,z,flight] of list){
+ if(id===me)continue
+ let el=peers.get(id)
+ if(!el){
+ el=document.createElement('aside');el.className='peer'
+ el.style.setProperty('--peer',['','#ffc44c','#43edd3','#ff92ae','#aab6ff','#c2f269'][id])
+ document.body.append(el);peers.set(id,el)
+ }
+ el.world=[x,z];el.textContent='P'+id+(flight?' · '+flight:'')
+ }
+}
+let mouse
+window.addEventListener('pointermove',e=>{mouse=[e.clientX,e.clientY]})
+setInterval(()=>{
+ if(mouse&&state&&!panel)send('cursor',null,ground(...mouse))
+},80)
+function placeOverlay(el){
+ if(el.hidden)return
+ const [x,y]=screen(...el.world)
+ el.style.transform='translate('+x+'px,'+y+'px)'
 }
 function select(id){selected=id;send('select');update()}
 function frame(t){
  if(!state)render([],null,t/1000,()=>{})
  if(state){
  const s=state
- $('toast').textContent=t<until?message:s.ttl>0?s.notice:s.wake>0?'Wake turbulence • '+Math.ceil(s.wake)+'s':busy(s)?'Runway busy • '+busy(s).id:s.time<=195&&!s.deal?'Board vote in '+Math.ceil(s.time-180)+'s':''
+ $('toast').textContent=t<until?message:s.ttl>0?s.notice:s.wake>0?'Wake turbulence • '+Math.ceil(s.wake)+'s':busy(s)?'Runway busy • '+busy(s).id:s.phase==='ready'?'Choose North or South, then click a gate':s.time<=15&&s.shift===1?'Board in '+Math.ceil(s.time)+'s':''
  render(s.planes,selected,t/1000,(p,x,y,r)=>{
  const el=tags.get(p.id)
  el.style.transform='translate('+x+'px,'+y+'px)'
  el.style.setProperty('--r',r+'px')
- })
+ },s)
+ pins.forEach(placeOverlay);peers.forEach(placeOverlay)
  }
  requestAnimationFrame(frame)
 }
@@ -143,8 +194,8 @@ function modalUpdate(){
  show(phase,'<h2>Shift paused</h2><p>The whole crew is on break.</p><button id="resume">Resume</button>',false)
  $('resume').onclick=()=>send('pause')
  }else if(phase==='vote'){
- show(phase,'<h2>Airport board vote</h2><p>Pick a sponsor. Everyone votes. Ties go to Budget.</p><button id="cargo">MegaCargo</button><p>Heavy jets pay 200 points but leave 6 seconds of wake.</p><button id="budget">Budget Blitz</button><p>Get 300 points now. Every second arrival flies on a shoestring fuel budget.</p><strong id="votes"></strong>',false)
- for(const d of ['cargo','budget'])$(d).onclick=()=>send('vote',selected,d)
+ show(phase,'<h2>Shift 1 complete · '+score+' pts</h2><p>Choose the next development. Ties go to the casino.</p><button id="cargo">MegaCargo</button><p>Open gate D. Heavy jets pay 200 but leave six seconds of wake.</p><button id="casino">Downtown casino</button><p>Halve service times. The new tower closes the '+(district(state.seed)>0?'south':'north')+' approach.</p><strong id="votes"></strong>',false)
+ for(const d of ['cargo','casino'])$(d).onclick=()=>send('vote',selected,d)
  }else if(phase==='over'){
  show(phase,'<h2>'+(lives>0?'Shift complete!':'Tower grounded!')+'</h2><h3>'+score+' points</h3><button id="reset">New shift</button>',false)
  $('reset').onclick=()=>send('reset')
@@ -153,7 +204,7 @@ function modalUpdate(){
  if(phase==='vote')$('votes').textContent=Math.ceil(state.voteTime)+'s · '+crew.map(c=>'P'+c.id+' · '+(c.vote||'deciding')).join('   ')
 }
 $('team').onclick=crewPanel
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Your first command starts a four-minute shift.</p><p><b>1 · Land</b> one flight at a time for 100 points. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep one of three gates free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Choose North or South to set your approach. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
@@ -184,7 +235,7 @@ document.addEventListener('keydown',e=>{
 })
 if(/^[A-Z0-9]{6}$/.test(code))connect(code)
 else{
- show('lobby','<h2>Runway Roulette</h2><p>1–5 controllers · 4-minute shifts</p><button id="create">Create room</button><p>Play solo or invite friends from Crew.</p><form><input aria-label="Room code" placeholder="Room code" maxlength="6" pattern="[a-zA-Z0-9]{6}" required><button>Join room</button></form>',false)
+ show('lobby','<h2>Runway Roulette</h2><p>1–5 controllers · Two 2-minute shifts</p><button id="create">Create room</button><p>Play solo or invite friends from Crew.</p><form><input aria-label="Room code" placeholder="Room code" maxlength="6" pattern="[a-zA-Z0-9]{6}" required><button>Join room</button></form>',false)
  const enter=room=>{
  dialog.querySelectorAll('button').forEach(b=>b.disabled=true)
  connect(room)

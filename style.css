@@ -67,3 +67,14 @@ input{padding:.56em;min-width:0;width:100%;background:white}
 .tag.selected{z-index:1}
 #flights{isolation:isolate;pointer-events:none}
 .tag{pointer-events:auto}
+[hidden]{display:none!important}
+.pin,.peer,output{position:absolute;left:0;top:0}
+.pin{translate:-50% -50%;border-width:2px;font-size:.9em;padding:.33em .58em;box-shadow:0 3px var(--ink)}
+.pin:hover:not(:disabled){translate:-50% -55%}
+.stand{background:#96ffcc}
+.chosen{background:#ffda49}
+.peer{pointer-events:none;z-index:4;border:2px solid var(--ink);background:var(--peer);border-radius:.55em;transition:transform .1s linear;padding:.15em .45em;margin:1em;white-space:nowrap}
+.peer:before{content:'➤';font-size:1.62em;color:var(--peer);-webkit-text-stroke:1.6px var(--ink);position:absolute;top:-.99em;left:-.8em;rotate:-130deg}
+output{top:auto;bottom:0;background:white;font:12px monospace}
+#shift{font-size:.75em}
+.tag div{font-size:.86em}
