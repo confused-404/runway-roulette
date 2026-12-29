@@ -33,8 +33,8 @@ export function chosenRunway(plan, p) {
 export function permittedGate(plan, p, gate) {
   const size = aircraftSize(p.kind)
   if (!gate || gate.size < size) return false
-  if (gate.role === 'cargo' && p.kind !== 4) return false
-  if (p.kind === 4 && plan.stands.some((g) => g.role === 'cargo')) return gate.role === 'cargo'
+  const freight = p.kind === 4 && p.freighter !== false && plan.stands.some((g) => g.role === 'cargo')
+  if (freight || gate.role === 'cargo') return freight && gate.role === 'cargo'
   return true
 }
 export function freeStands(s, p) {
@@ -224,7 +224,16 @@ export function conflict(s, candidate) {
   }
   return ''
 }
+export function servicePool(s, p) {
+  if (p.step === 0 && p.freighter) return 'loader'
+  return ['bags', 'fuel', 'tug'][p.step]
+}
+export function serviceCapacity(s, p) {
+  const pool = servicePool(s, p)
+  return (pool === 'loader' && has(s, 'sorting')) || (pool === 'fuel' && has(s, 'maintenance')) ? 2 : 1
+}
 export function serviceSeconds(s, p) {
+  if (p.step === 0 && p.freighter) return has(s, 'sorting') ? 2 : 4
   if (p.step === 0 && p.gate?.startsWith('S') && has(s, 'transfer')) return 1
   if (p.step === 0 && p.gate?.startsWith('W')) return 4.5
   return has(s, 'casino') ? 1.5 : 3

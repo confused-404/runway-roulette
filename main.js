@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen,cameraVersion} from './scene.js'
-import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from './game.js'
+import {types,busy,services,typeFor,jobFor,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from './game.js'
 import {airfield,stripBy,classes,aircraftSize,portalsFor} from './airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
@@ -55,16 +55,16 @@ function update(){
  Array.from($('hearts').children).forEach((el,i)=>el.style.opacity=i<s.lives?1:.2)
  $('count').textContent=crew.length+'/5'
  $('name').textContent=p?.id||'Tower'
- $('type').textContent=p?types[p.kind][0]+' · '+p.state:'Standing by'
+ $('type').textContent=p?typeFor(p)+' · '+p.state:'Standing by'
  if(p?.state==='At gate')$('type').textContent='Gate '+p.gate+' · '+(p.short?'Inner junction':'Full length')
  if(p&&treating(p))$('type').textContent='De-icing · '+Math.ceil(treating(p))+'s'
  $('portrait').style.background=p?types[p.kind][1]:''
  const active=p&&['Inbound','Holding'].includes(p.state),launch=p?.state==='At gate'
- const job=launch&&services[p.step]
+ const job=launch&&jobFor(p)
  $('clear').querySelector('span').textContent=job?(p.remaining?Math.ceil(p.remaining)+'s':job):launch?'Launch':'Land'
  if(active&&p.taxi){
   $('clear').querySelector('span').textContent='Land · '+p.taxi.gate
-  $('type').textContent=types[p.kind][0]+' · Via gate '+p.taxi.gate
+  $('type').textContent=typeFor(p)+' · Via gate '+p.taxi.gate
  }
  $('reset-taxi').hidden=!p?.taxi
  $('clear').disabled=(!active&&!launch)||!!p?.remaining
@@ -89,7 +89,7 @@ function update(){
  bar.style.width=f*100+'%';bar.style.background=f<.25?'#ff5348':f<.55?'#ffc22b':'#61ed86'
  if(a.remaining){bar.style.width=(1-a.remaining/a.duration)*100+'%';bar.style.background='#ffc22b'}
  el.querySelector('span').hidden=!a.remaining&&!['Inbound','Holding'].includes(a.state)
- const status=treating(a)?'De-ice':a.state==='At gate'?(services[a.step]||'Ready'):a.state
+ const status=treating(a)?'De-ice':a.state==='At gate'?(jobFor(a)||'Ready'):a.state
  el.querySelector('small').textContent=(a.owner?' P'+a.owner:'')+(status==='Inbound'?'':' '+status)
  }
  updateMap(s,p,active)
@@ -400,7 +400,7 @@ function modalUpdate(){
 }
 $('team').onclick=crewPanel
 $('reset-taxi').onclick=()=>send('resetTaxi')
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag from a free gate toward the runway to plan the taxi in, then confirm with 1. Drag a parked flight along your preferred taxiways to a runway entry to plan its launch. X restores automatic taxiing. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. On approach, use 2 to go around before touchdown. It frees the gate and uses fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag from a free gate toward the runway to plan the taxi in, then confirm with 1. Drag a parked flight along your preferred taxiways to a runway entry to plan its launch. X restores automatic taxiing. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. Freighters load pallets instead of bags and use the D stands. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. On approach, use 2 to go around before touchdown. It frees the gate and uses fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
@@ -415,7 +415,7 @@ document.addEventListener('click',e=>{if(e.target.closest('button'))beep()})
 const commands=['clear','hold','divert']
 for(const action of commands)$(action).onclick=()=>{
  const p=state?.planes.find(a=>a.id===selected)
- send(action==='hold'&&p?.state==='Landing'?'wave':action==='clear'&&p?.state==='At gate'&&services[p.step]?'service':action)
+ send(action==='hold'&&p?.state==='Landing'?'wave':action==='clear'&&p?.state==='At gate'&&jobFor(p)?'service':action)
 }
 document.addEventListener('keydown',e=>{
  if(!state||e.repeat||e.target.tagName==='INPUT')return

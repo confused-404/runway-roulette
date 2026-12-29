@@ -187,7 +187,12 @@ export function designAirfield(seed, ids = []) {
   }
 
   const southern =
-    district?.sign === 1 || has('south') || has('parallel') || has('crosswind') || has('bypass')
+    district?.sign === 1 ||
+    has('sorting') ||
+    has('south') ||
+    has('parallel') ||
+    has('crosswind') ||
+    has('bypass')
   const southApron = 2.92
   if (southern) {
     lane('bravo', [
@@ -203,6 +208,16 @@ export function designAirfield(seed, ids = []) {
         [1.65, apron],
         [1.65, southApron],
       ])
+  }
+  if (has('sorting')) {
+    land('freight-yard', 9.64, 1.39, 14.4, 5.92)
+    building('F2', 'cargo', 12.16, 5.08, 3.82, 1.04)
+    lane('freight-spur', [
+      [8.8, southApron],
+      [9.72, 2.18],
+      [12.65, 2.18],
+    ])
+    stand('D2', 'F2', [12.65, 3.7], 3, [12.65, 2.18], 'cargo')
   }
   if (has('south')) {
     const end = has('pier') ? 6.3 : 1.55

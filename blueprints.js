@@ -9,7 +9,10 @@ export const blueprints = {
     title: 'Interchange hub',
     ids: ['north', 'link', 'south', 'pier', 'transfer', 'crosswind', 'parallel', 'stretch', 'express'],
   },
-  winter: { title: 'Winter freight', ids: ['deice', 'remote', 'maintenance', 'long', 'cargo', 'wide'] },
+  winter: {
+    title: 'Winter freight',
+    ids: ['deice', 'remote', 'maintenance', 'long', 'cargo', 'wide', 'sorting'],
+  },
   city: { title: 'City squeeze', ids: ['estates', 'casino', 'north', 'east', 'long', 'parallel'] },
   river: {
     title: 'River approach',

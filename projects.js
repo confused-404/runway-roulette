@@ -67,6 +67,13 @@ export const projects = {
     benefit: 'Cargo terminal, stand D and a freight depot. Heavies pay 200.',
     cost: 'Heavy wake blocks light traffic for 6s.',
   },
+  sorting: {
+    name: 'Freight annex',
+    group: 'Terminals',
+    benefit: 'Add cargo stand D2, a second loader and faster pallet sorting.',
+    cost: 'Heavy jets arrive more often. The new apron is across 09.',
+    needs: ['cargo'],
+  },
   wide: {
     name: 'Widebody refit',
     group: 'Terminals',
@@ -191,7 +198,19 @@ export function optionsFor(seed, ids, round = 1) {
   // A balanced draft keeps every meeting from being three interchangeable stands.
   const choices = []
   const groups = [
-    ['north', 'south', 'cargo', 'east', 'remote', 'pier', 'wide', 'transfer', 'district', 'gallery'],
+    [
+      'north',
+      'south',
+      'cargo',
+      'east',
+      'remote',
+      'pier',
+      'wide',
+      'transfer',
+      'district',
+      'gallery',
+      'sorting',
+    ],
     ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
     ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave', 'council'],
   ]

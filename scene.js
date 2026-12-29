@@ -66,7 +66,7 @@ export function ground(x,y){
  return [point.x,point.z-point.y*.3]
 }
 import {types,position} from './game.js'
-function airplane(color){
+function airplane(color,cargo=false){
  const g=new T.Group()
  ball(g,white,0,0,0,1.39,.46,.45,2)
  ball(g,color,-.85,.02,0,.63,.39,.375,2)
@@ -78,11 +78,15 @@ function airplane(color){
  wing.rotation.y=-s*.33
  box(g,color,-.39,.075,s*1.74,.58,.22,.26,.065).rotation.y=-s*.33
  box(g,color,-1.16,.13,s*.48,.37,.12,.89,.055).rotation.y=-s*.33
- for(let i=0;i<5;i++)ball(g,ink,.55-i*.24,.137,s*(.433-(.55-i*.24)**2*.12),.072,.089,.035)
+ if(cargo){
+ box(g,gold,-.12,.09,s*.421,1.12,.23,.044)
+ box(g,ink,.265,.09,s*.442,.055,.24,.029)
+ }else for(let i=0;i<5;i++)ball(g,ink,.55-i*.24,.137,s*(.433-(.55-i*.24)**2*.12),.072,.089,.035)
  cyl(g,color,.25,-.15,s*.93,.205,.66).rotation.z=pi/2
  cyl(g,white,.58,-.15,s*.93,.21,.09).rotation.z=pi/2
  cyl(g,ink,.63,-.15,s*.93,.149,.015).rotation.z=pi/2
  }
+ if(cargo){box(g,gold,.06,.424,0,.62,.088,.36,.03);box(g,ink,-.54,.388,0,.092,.072,.54)}
  batch(g);return g
 }
 // Reuse the merged model and materials on later arrivals of the same type.
@@ -159,8 +163,9 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  const target=position(p),air=['Holding','Inbound'].includes(p.state)
  let g=fleet.get(p.id)
  if(!g){
- if(!models.has(p.kind))models.set(p.kind,airplane(types[p.kind][1]))
- g=models.get(p.kind).clone();scene.add(g);fleet.set(p.id,g)
+ const model=p.freighter?'freight':p.kind
+ if(!models.has(model))models.set(model,airplane(types[p.kind][1],p.freighter))
+ g=models.get(model).clone();scene.add(g);fleet.set(p.id,g)
  g.position.set(...target)
  g.rotation.y=[-.37,2.65,2.91,-.65,1][p.slot]
  }

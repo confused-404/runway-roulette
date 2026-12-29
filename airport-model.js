@@ -109,7 +109,7 @@ export function drawAirport(master, box) {
       box(xx, h + 0.22, z, t.w / count - 0.09, 0.07, t.d * 0.74, accent)
       box(xx, h + 0.26, z - 0.05, t.w / count - 0.11, 0.04, t.d * 0.14, cargo ? 0xfed481 : 0x8dd6df)
       for (const s of [-1, 1]) box(xx, h * 0.5 + 0.06, z + (s * t.d) / 2, 0.082, h, 0.09, cream)
-      if (cargo) box(xx, 0.43, z + t.d * 0.5, 0.52, 0.72, 0.09, slate)
+      if (cargo) box(xx, 0.43, z + (z > 0 ? -1 : 1) * t.d * 0.5, 0.52, 0.72, 0.09, slate)
     }
   }
   for (const link of plan.links) {

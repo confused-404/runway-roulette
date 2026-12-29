@@ -11,6 +11,8 @@ import {
   freeStands,
   conflict,
   serviceSeconds,
+  servicePool,
+  serviceCapacity,
   taxiSnapshot,
   surfacePosition,
   departurePosition,
@@ -25,6 +27,8 @@ export const types = [
   ['Heavy', '#10bbaa', 75, 11],
 ]
 export const services = ['Bags', 'Fuel', 'Tug']
+export const jobFor = (p) => (p.freighter && p.step === 0 ? 'Pallets' : services[p.step])
+export const typeFor = (p) => (p.freighter ? 'Freighter' : types[p.kind][0])
 export const district = (seed) => (seed % 2 ? 1 : -1)
 const slots = [
   [-23, 4, 2],
@@ -210,9 +214,17 @@ function spawn(s) {
   const slot = slots.findIndex((_, i) => !s.planes.some((p) => p.slot === i))
   if (slot < 0) return
   const n = s.count++,
-    kind = n < 3 ? n : (has(s, 'cargo') || has(s, 'wide')) && n % 3 === 0 ? 4 : (n + Math.floor(n / 4)) % 4
+    heavyInterval = has(s, 'sorting') ? 2 : 3,
+    kind =
+      n < 3
+        ? n
+        : (has(s, 'cargo') || has(s, 'wide')) && (n - 3) % heavyInterval === 0
+          ? 4
+          : (n + Math.floor(n / 4)) % 4
+  const freighter = kind === 4 && has(s, 'cargo') && (!has(s, 'wide') || ((n - 3) / heavyInterval) % 3 !== 2)
   const p = {
-    id: ['SK', 'FL', 'BJ', 'ST', 'MC'][kind] + (101 + n * 17),
+    id: ['SK', 'FL', 'BJ', 'ST', freighter ? 'MC' : 'HV'][kind] + (101 + n * 17),
+    ...(kind === 4 ? { freighter } : {}),
     slot,
     kind,
     seed: s.seed,
@@ -391,9 +403,11 @@ export function command(s, id, action, who, to) {
     if (error) return error
   } else if (action === 'service' && p.state === 'At gate') {
     if (p.remaining || p.step >= services.length) return 'Already assigned'
-    const capacity = p.step === 1 && has(s, 'maintenance') ? 2 : 1
-    if (s.planes.filter((a) => a.remaining && a.step === p.step).length >= capacity)
-      return services[p.step] + ' crew busy'
+    if (
+      s.planes.filter((a) => a.remaining && servicePool(s, a) === servicePool(s, p)).length >=
+      serviceCapacity(s, p)
+    )
+      return jobFor(p) + ' crew busy'
     p.remaining = p.duration = serviceSeconds(s, p)
   } else if (action === 'clear') {
     const error = clear(s, p, to)

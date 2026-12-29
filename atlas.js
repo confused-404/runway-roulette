@@ -121,6 +121,7 @@ function paint(master, layer, previous, live, letters) {
           T4: 'T4 · Outer',
           TW: 'Remote',
           F1: 'Cargo',
+          F2: 'Annex',
         }[t.id] || t.id
       labels += tag(t.at, name, changed('terminals', t) ? 'new' : '', 1)
     }
