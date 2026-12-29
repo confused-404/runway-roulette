@@ -1,0 +1,429 @@
+import { add, mul, unit, normal, dist } from './geometry.js'
+import {
+  rect,
+  corridor,
+  inside,
+  overlap,
+  overSegment,
+  segmentDistance,
+  intersections,
+  finite,
+  coordinate,
+} from './geometry.js'
+import { compileTaxiways, route } from './taxi.js'
+import { history, validateProjects } from './projects.js'
+
+export const classes = ['', 'Light', 'Medium', 'Heavy']
+export const aircraftSize = (kind) => [2, 1, 2, 1, 3][kind]
+export const minRoll = [0, 4.1, 7.5, 11.3]
+export const junction = (s) => (history(s).includes('express') ? -2 : -4 - (s.seed % 4) * 0.7)
+export const exit = (s) => 4 + (s.seed % 3)
+export const onStrip = (r, offset, side = 0) => add(add(r.a, mul(r.axis, offset)), mul(normal(r.axis), side))
+export const standBy = (plan, id) => plan.stands.find((g) => g.id === id)
+export const stripBy = (plan, id) => plan.runways.find((r) => r.id === id)
+export const mainId = '09'
+
+// Geometry is deliberately data, not meshes. The editor, board, simulation,
+// routing tests and renderer all use the same coordinates and facility IDs.
+export function designAirfield(seed, ids = []) {
+  const projects = validateProjects(ids),
+    has = (id) => projects.includes(id)
+  const layout = {
+    seed,
+    projects,
+    land: [],
+    terminals: [],
+    stands: [],
+    links: [],
+    facilities: [],
+    lanes: [],
+    runways: [],
+  }
+  const land = (id, x0, z0, x1, z1) =>
+    layout.land.push({
+      id,
+      polygon: [
+        [x0, z0],
+        [x1, z0],
+        [x1, z1],
+        [x0, z1],
+      ],
+    })
+  function building(id, kind, x, z, w, d) {
+    const b = { id, kind, at: [x, z], w, d, polygon: rect(x, z, w, d) }
+    const terminal = ['passenger', 'cargo', 'satellite', 'remote'].includes(kind)
+    layout[terminal ? 'terminals' : 'facilities'].push(b)
+    return b
+  }
+  function lane(id, points, properties = {}) {
+    layout.lanes.push({ id, points, ...properties })
+  }
+  function stand(id, terminal, at, size, join, role = 'passenger') {
+    layout.stands.push({ id, terminal, at, size, role, join })
+    lane('stand-' + id, [at, join], { size, spur: true })
+  }
+  function strip(id, label, a, b, width, size, entries, exits) {
+    layout.runways.push({ id, label, a, b, width, size, entries, exits })
+  }
+  const mainZ = 0.65,
+    apron = -1.6,
+    touch = exit({ seed })
+  const west = has('long') ? -16 : -8,
+    outer = has('stretch') ? 8.7 : 6
+  const southZ = 5.15,
+    short = -4 - (seed % 4) * 0.7
+  land('field', -9.95, -5.9, 9.95, 5.92)
+  building('tower', 'tower', -7.45, -4.52, 1.05, 1.04)
+  building('T1', 'passenger', has('east') ? 0.82 : -1, -5.07, has('east') ? 15.05 : 11.4, 1.08)
+  stand('A', 'T1', [-5, -3.6], 3, [-5, apron])
+  stand('B', 'T1', [-1, -3.6], 2, [-1, apron])
+  stand('C', 'T1', [3, -3.6], has('wide') ? 3 : 2, [3, apron])
+  if (has('east')) stand('E', 'T1', [6.9, -3.6], 3, [6.9, apron])
+
+  const left = has('remote')
+    ? -16.45
+    : has('long')
+      ? -16
+      : has('deice')
+        ? -13.6
+        : has('north')
+          ? -9.18
+          : -8.45
+  const right = has('cargo') ? 12.65 : has('link') ? 9.43 : 8.5
+  lane('alpha', [
+    [left, apron],
+    [right, apron],
+  ])
+  lane('west-entry', [
+    [-8.45, apron],
+    [-8, mainZ],
+  ])
+  lane('inner-entry', [
+    [short - 0.45, apron],
+    [short, mainZ],
+  ])
+  lane('east-exit', [
+    [touch, mainZ],
+    [touch + 1, apron],
+  ])
+  const entries = [
+    [-8, mainZ],
+    [short, mainZ],
+  ]
+  if (has('express')) {
+    lane(
+      'express',
+      [
+        [-2.45, apron],
+        [-2, mainZ],
+      ],
+      { size: 2 },
+    )
+    entries.push([-2, mainZ])
+  }
+  if (has('long')) {
+    land('west-runway', -17.3, -2.35, -9.65, 2.35)
+    lane('west-extension', [
+      [-16, apron],
+      [-16, mainZ],
+    ])
+    entries.unshift([-16, mainZ])
+  }
+  strip(mainId, has('parallel') ? '09L' : '09', [west, mainZ], [8, mainZ], 2.05, 3, entries, [[touch, mainZ]])
+
+  // Land across an arterial is continuous at apron level. A city tunnel
+  // preserves the existing street below it, including routes to the bridges.
+  if (has('cargo')) {
+    land('cargo', 9.65, -5.92, 14.4, -0.92)
+    building('F1', 'cargo', 12.15, -5.1, 3.85, 1.02)
+    stand('D', 'F1', [12.65, -3.6], 3, [12.65, apron], 'cargo')
+  }
+  if (has('north')) {
+    land('north', -9.88, -9.98, has('link') ? 9.9 : 4.85, -5.55)
+    building('T2', 'satellite', -1.8, -9.23, 9.45, 1.08)
+    lane('north-neck', [
+      [-9.18, apron],
+      [-9.18, -6.72],
+      [has('link') ? 9.43 : 2.6, -6.72],
+    ])
+    stand('N1', 'T2', [-4, -7.96], 1, [-4, -6.72])
+    stand('N2', 'T2', [0.3, -7.96], 2, [0.3, -6.72])
+    layout.links.push({
+      id: 'skybridge',
+      from: 'T1',
+      to: 'T2',
+      mode: 'bridge',
+      points: [
+        [-2, -5.07],
+        [-2, -9.23],
+      ],
+    })
+    if (has('link'))
+      lane('north-relief', [
+        [9.43, -6.72],
+        [9.43, apron],
+      ])
+  }
+
+  const southern = has('south') || has('parallel') || has('crosswind') || has('bypass')
+  const southApron = 2.92
+  if (southern) {
+    lane('bravo', [
+      [-8.75, southApron],
+      [8.8, southApron],
+    ])
+    lane('west-cross', [
+      [-7.34, apron],
+      [-7.34, southApron],
+    ])
+    if (has('bypass') || has('south'))
+      lane('east-cross', [
+        [1.65, apron],
+        [1.65, southApron],
+      ])
+  }
+  if (has('south')) {
+    const end = has('pier') ? 6.3 : 1.55
+    land('south', -7.96, 5.58, end, 9.97)
+    building('T3', 'passenger', (end - 7.7) / 2, 9.25, end + 7.1, 1.06)
+    lane('charlie', [
+      [-7.34, southApron],
+      [-7.34, 6.76],
+      [end - 0.46, 6.76],
+    ])
+    stand('S1', 'T3', [-4.66, 7.97], 2, [-4.66, 6.76])
+    stand('S2', 'T3', [-0.72, 7.97], 1, [-0.72, 6.76])
+    if (has('pier')) stand('S3', 'T3', [3.85, 7.97], 3, [3.85, 6.76])
+    if (has('transfer'))
+      layout.links.push({
+        id: 'people-mover',
+        from: 'T1',
+        to: 'T3',
+        mode: 'tunnel',
+        points: [
+          [-2, -5.07],
+          [-2, 9.25],
+        ],
+      })
+  }
+  if (has('parallel')) {
+    land('parallel', -outer - 1.01, 4.25, outer + 1.01, 6.38)
+    const size = has('stretch') ? 3 : 2
+    lane(
+      'parallel-in',
+      [
+        [-outer, southApron],
+        [-outer, southZ],
+      ],
+      { size },
+    )
+    lane(
+      'parallel-out',
+      [
+        [outer - 2, southZ],
+        [outer - 1, southApron],
+      ],
+      { size },
+    )
+    strip(
+      '09R',
+      '09R',
+      [-outer, southZ],
+      [outer, southZ],
+      size === 3 ? 1.75 : 1.48,
+      size,
+      [[-outer, southZ]],
+      [[outer - 2, southZ]],
+    )
+  }
+  if (has('crosswind')) {
+    const a = [8.14, -4.95],
+      b = [4.3, 5.18]
+    const turn = coordinate(add(a, mul(unit(a, b), 8.15)))
+    lane('crosswind-in', [[5.43, apron], [5.43, -4.95], a], { size: 1 })
+    lane('crosswind-out', [turn, [3.24, southApron]], { size: 1 })
+    strip('20', '20', a, b, 1.25, 1, [a], [turn])
+  }
+  if (has('deice') || has('remote')) {
+    land('west-apron', has('remote') ? -18 : -14.3, -5.8, -9.68, -0.92)
+    if (has('deice')) {
+      // Separate in/out lanes make a pass-through service bay.
+      building('I1', 'deice', -12, -3.7, 2.31, 1.75)
+      lane(
+        'ice-in',
+        [
+          [-10.4, apron],
+          [-10.4, -3.7],
+          [-12, -3.7],
+        ],
+        { oneWay: true, weight: 2 },
+      )
+      lane(
+        'ice-out',
+        [
+          [-12, -3.7],
+          [-13.6, -3.7],
+          [-13.6, apron],
+        ],
+        { oneWay: true, weight: 2 },
+      )
+    }
+    if (has('remote')) {
+      building('TW', 'remote', -16, -5.08, 3.71, 1.02)
+      stand('W1', 'TW', [-16.45, -3.58], 2, [-16.45, apron], 'remote')
+      stand('W2', 'TW', [-14.66, -3.58], 1, [-14.66, apron], 'remote')
+    }
+  }
+  if (has('maintenance')) {
+    land('hangar', -14.12, 2.02, -9.6, 5.78)
+    building('M1', 'hangar', -12.05, 4.53, 3.35, 2.01)
+    lane(
+      'workshop',
+      southern
+        ? [
+            [-8.75, 2.92],
+            [-12.05, 2.92],
+          ]
+        : [
+            [-7.34, apron],
+            [-7.34, 2.92],
+            [-12.05, 2.92],
+          ],
+      { size: 2 },
+    )
+  }
+  return layout
+}
+
+export function runwayFits(r, size, entry = r.a) {
+  return r.size >= size && dist(entry, r.b) + 1e-4 >= minRoll[size]
+}
+export function taxiRoute(
+  plan,
+  stand,
+  strip,
+  size,
+  operation,
+  { short = false, via = [], closed = [], blocked = [], avoid = [] } = {},
+) {
+  if (!stand || !strip || size > stand.size || strip.size < size) return null
+  const inbound = operation === 'arrival'
+  const portals = inbound ? strip.exits : strip.entries.filter((pt) => runwayFits(strip, size, pt))
+  const options = inbound ? portals : short ? portals.slice().reverse() : portals
+  for (const portal of options) {
+    const path = route(plan.graph, inbound ? portal : stand.at, inbound ? stand.at : portal, {
+      size,
+      via,
+      closed,
+      blocked,
+      avoid,
+    })
+    if (path) return { ...path, portal }
+  }
+  return null
+}
+export function compileAirfield(raw) {
+  const ids = new Set()
+  const check = (id, test, problem) => {
+    if (!test) throw Error(id + ': ' + problem)
+  }
+  const plan = { ...raw }
+  for (const item of [
+    ...raw.stands,
+    ...raw.runways,
+    ...raw.terminals,
+    ...raw.facilities,
+    ...raw.links,
+    ...raw.land,
+  ]) {
+    check(item.id, item.id && !ids.has(item.id), 'missing or duplicate airport ID')
+    ids.add(item.id)
+  }
+  const contains = (p) => raw.land.some((b) => inside(p, b.polygon))
+  plan.runways = raw.runways.map((r) => {
+    check(
+      r.id,
+      finite(r.a) && finite(r.b) && r.width > 0 && [1, 2, 3].includes(r.size) && runwayFits(r, r.size),
+      'invalid strip or insufficient length',
+    )
+    check(r.id, r.entries.length && r.exits.length, 'missing airport access')
+    const axis = unit(r.a, r.b),
+      length = dist(r.a, r.b)
+    const polygon = corridor(r.a, r.b, r.width, 0.48)
+    for (const p of [...r.entries, ...r.exits])
+      check(r.id, finite(p) && segmentDistance(p, p, r.a, r.b) < 0.0001, 'portal outside runway')
+    check(r.id, polygon.every(contains), 'runway outside airport land')
+    return { ...r, axis, length, polygon, conflicts: [] }
+  })
+  for (const r of plan.runways) {
+    for (const other of plan.runways) {
+      if (other === r) continue
+      if (overlap(r.polygon, other.polygon)) r.conflicts.push(other.id)
+    }
+  }
+  plan.graph = compileTaxiways(raw.lanes, plan.runways)
+  for (const edge of plan.graph.edges) {
+    check(edge.lane, contains(edge.a) && contains(edge.b), 'taxiway outside airport land')
+  }
+  const buildings = [...plan.terminals, ...plan.facilities]
+  for (const [i, b] of buildings.entries()) {
+    check(b.id, b.polygon.every(contains), 'building outside airport land')
+    for (const other of buildings.slice(i + 1))
+      check(b.id, !overlap(b.polygon, other.polygon), 'building intersects ' + other.id)
+    for (const r of plan.runways) check(b.id, !overlap(b.polygon, r.polygon), 'building intersects ' + r.id)
+    if (b.kind !== 'deice')
+      for (const edge of plan.graph.edges) {
+        if (edge.level === 0)
+          check(b.id, !overSegment(b.polygon, edge.a, edge.b, 0.18), 'building on ' + edge.lane)
+      }
+  }
+  for (const link of plan.links) {
+    for (const id of [link.from, link.to])
+      check(
+        link.id,
+        plan.terminals.some((b) => b.id === id),
+        'unknown terminal ' + id,
+      )
+  }
+  for (const [i, g] of plan.stands.entries()) {
+    check(
+      g.id,
+      plan.terminals.some((b) => b.id === g.terminal),
+      'missing terminal',
+    )
+    check(g.id, [1, 2, 3].includes(g.size) && finite(g.at) && contains(g.at), 'invalid stand')
+    for (const other of plan.stands.slice(i + 1)) check(g.id, dist(g.at, other.at) > 1.35, 'stands overlap')
+    check(
+      g.id,
+      plan.runways.some(
+        (r) => taxiRoute(plan, g, r, g.size, 'arrival') && taxiRoute(plan, g, r, g.size, 'departure'),
+      ),
+      'no round trip for rated class',
+    )
+  }
+  for (const r of plan.runways) {
+    check(
+      r.id,
+      plan.stands.some(
+        (g) => taxiRoute(plan, g, r, r.size, 'arrival') && taxiRoute(plan, g, r, r.size, 'departure'),
+      ),
+      'no compatible stand',
+    )
+  }
+  return plan
+}
+
+// Cache compiled data locally. Only the seed and IDs go over the wire.
+// Bound the cache for long-lived servers hosting many short party rooms.
+const cache = new Map()
+export function airfield(s) {
+  const ids = history(s)
+  const key = s.seed + '|' + ids.join(',')
+  if (!cache.has(key)) {
+    const plan = compileAirfield(designAirfield(s.seed, ids))
+    plan.key = key
+    if (cache.size >= 96) cache.delete(cache.keys().next().value)
+    cache.set(key, plan)
+  }
+  return cache.get(key)
+}
