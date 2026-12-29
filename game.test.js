@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {fresh,tick,command} from './game.js'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import WebSocket from 'ws'
+
+test('three gates fill and departures release capacity',()=>{
+ const s=fresh()
+ const run=n=>{for(let i=0;i<n*10;i++)tick(s,.1)}
+ run(5)
+ assert.equal(s.time,240)
+ for(const p of s.planes.slice()){
+ assert.equal(command(s,p.id,'clear',1),undefined)
+ run(15)
+ assert.equal(p.state,'At gate')
+ }
+ assert.equal(s.score,300)
+ assert.match(command(s,s.planes[3].id,'clear',1),/full/)
+ assert.match(command(s,s.planes[0].id,'clear',1),/service/)
+ for(let i=0;i<3;i++){
+ assert.equal(command(s,s.planes[0].id,'service',1),undefined)
+ if(!i)assert.match(command(s,s.planes[1].id,'service',2),/busy/)
+ run(3.1)
+ }
+ command(s,s.planes[0].id,'clear',1)
+ run(6)
+ assert.equal(s.phase,'vote')
+ s.deal='cargo';s.phase='live'
+ run(9)
+ assert.equal(s.score,375)
+ assert.equal(command(s,s.planes[2].id,'clear',1),undefined)
+})
+test('heavy wake blocks light traffic and fuel exhaustion costs a life',()=>{
+ const s=fresh()
+ s.planes[0].kind=4
+ s.planes[2].fuel=1
+ command(s,s.planes[0].id,'clear',1)
+ for(let i=0;i<120;i++)tick(s,.1)
+ assert.equal(s.lives,2)
+ assert.equal(s.score,200)
+ assert.match(command(s,s.planes[1].id,'clear',1),/wake/)
+ for(let i=0;i<60;i++)tick(s,.1)
+ assert.equal(command(s,s.planes[1].id,'clear',1),undefined)
+})
+test('five controllers share one runway and disconnected owners release flights',{timeout:10000},async t=>{
+ const proc=spawn(process.execPath,['server.js','production'],{env:{...process.env,PORT:'0'}})
+ t.after(()=>proc.kill())
+ const port=(await once(proc.stdout,'data'))[0].toString().trim().split(' ').at(-1)
+ let code='new'
+ const connect=()=>new WebSocket('ws://127.0.0.1:'+port+'/play?'+code)
+ const players=[]
+ const wait=(c,fn)=>new Promise(resolve=>{
+ function receive(raw){
+ const data=JSON.parse(raw)
+ if(fn(data)){c.off('message',receive);resolve(data)}
+ }
+ c.on('message',receive)
+ })
+ const separate=connect()
+ t.after(()=>separate.terminate())
+ const separateCode=(await wait(separate,d=>d.code)).code
+ for(let i=1;i<=5;i++){
+ const c=connect()
+ players.push(c)
+ t.after(()=>c.terminate())
+ const welcome=await wait(c,d=>d.code)
+ code=welcome.code
+ assert.equal(welcome.id,i)
+ assert.notEqual(code,separateCode)
+ }
+ assert.equal((await once(connect(),'close'))[0],4001)
+ const [a,b,c,d,e]=players
+ const action=(socket,id,action,to)=>socket.send(JSON.stringify({id,action,to}))
+ action(a,'SK101','pass',5)
+ await wait(e,d=>d.focus==='SK101')
+ action(b,'SK101','clear')
+ await wait(b,d=>d.error?.includes('controller'))
+ e.close()
+ await wait(a,d=>d.crew?.length===4&&!d.game.planes[0].owner)
+ const denied=Promise.race([a,b].map(s=>wait(s,d=>d.error==='Runway occupied')))
+ action(a,'SK101','clear')
+ action(b,'FL118','clear')
+ await denied
+ action(c,null,'pause')
+ const paused=await wait(d,data=>data.game?.phase==='paused')
+ assert.equal(paused.game.planes.filter(p=>p.state==='Landing').length,1)
+ action(separate,'SK101','hold')
+ const isolated=await wait(separate,d=>d.game?.phase==='live')
+ assert.equal(isolated.crew.length,1)
+ assert.equal(isolated.game.planes[0].state,'Holding')
+ code='BAD000'
+ assert.equal((await once(connect(),'close'))[0],4004)
+})
