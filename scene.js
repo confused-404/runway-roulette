@@ -106,7 +106,7 @@ function updateView(){
 window.addEventListener('wheel',e=>{
  if(document.querySelector('dialog[open]')||e.ctrlKey)return
  const old=zoom
- zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),1,2.5)
+ zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),1,4)
  panX+=(e.clientX-innerWidth/2)*(1/old-1/zoom)
  panY+=(e.clientY-innerHeight/2)*(1/old-1/zoom)
  updateView()
@@ -118,7 +118,7 @@ canvas.onpointermove=e=>{
 }
 canvas.ondblclick=()=>{zoom=1;updateView()}
 function resize(){
- const ratio=innerWidth/innerHeight,w=Math.max(36,ratio*22)
+ const ratio=innerWidth/innerHeight,w=Math.max(68,ratio*40)
 
  camera.left=-w/2;camera.right=w/2;camera.top=w/ratio/2;camera.bottom=-camera.top
  updateView()
@@ -153,8 +153,8 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  if(air){
  pos.y+=.12*Math.sin(now*2+p.slot)
  g.rotation.z=.045*Math.sin(now*2+p.slot)
- const a=p.age*(p.state==='Holding'?.65:.32)
- angle=Math.atan2(1.1*Math.sin(a),1.65*Math.cos(a))
+ const a=p.age*.47+p.slot
+ angle=Math.atan2(4.7*Math.sin(a),6.2*Math.cos(a))
  }else{
  const next=position({...p,age:p.age+.01})
  if(Math.abs(next[0]-target[0])+Math.abs(next[2]-target[2])>.001)angle=Math.atan2(target[2]-next[2],next[0]-target[0])
@@ -163,7 +163,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  g.rotation.y+=(1-.86**frames)*Math.atan2(Math.sin(angle-g.rotation.y),Math.cos(angle-g.rotation.y))
  g.position.lerp(pos,1-.76**frames)
  const size=Math.min(1,.52+Math.max(0,pos.y-.4)*.24)*(p.kind===4?1.16:1)
- g.scale.setScalar(size*.78)
+ g.scale.setScalar(size*.69)
  const sh=shadows[p.slot]
  sh.visible=true;sh.position.set(g.position.x+pos.y*.14,.24,g.position.z+pos.y*.09)
  sh.scale.set(3*size,2.5*size,1)
@@ -175,7 +175,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  }
  }
  const v=g.position.clone().project(camera)
- label(p,(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,size*zoom*innerWidth/(camera.right*2))
+ label(p,(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,size*.8*zoom*innerWidth/(camera.right*2))
  }
  guide.count=dots;guide.instanceMatrix.needsUpdate=true
  renderer.render(scene,camera)
