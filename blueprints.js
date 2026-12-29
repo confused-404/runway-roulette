@@ -11,6 +11,10 @@ export const blueprints = {
   },
   winter: { title: 'Winter freight', ids: ['deice', 'remote', 'maintenance', 'long', 'cargo', 'wide'] },
   city: { title: 'City squeeze', ids: ['estates', 'casino', 'north', 'east', 'long', 'parallel'] },
+  river: {
+    title: 'River approach',
+    ids: ['parallel', 'south', 'long', 'bypass', 'repave', 'westbound', 'estates', 'crosswind'],
+  },
   metropolis: {
     title: 'Metro gateway',
     ids: [

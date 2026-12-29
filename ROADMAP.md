@@ -45,6 +45,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Strengthened land and geometry validation and added paved aprons, service equipment, touchdown markings and street portals. | 25 tests passed, including parcel holes, disconnected pavement, precise portals, bridge protection, unsafe stands, link endpoints and short takeoff rolls. |
 | 2026-12-29 | Added a city-scored outer terminal with variable gate frontage, a wide extension, and a return loop. Reused traffic samples on same-seed map changes. | Tested T4 site scoring across 24 cities, closure detours over 18 seeds, and a real K1 arrival. A 13-gate Metro gateway preview used 5 draws and the live opening used 18 at 1536×864. |
 | 2026-12-29 | Added drawn taxi-in and departure routes, rounded turns, entry markers, amber pavement previews, travel estimates and X to restore automatic routing. | Traced a long arrival on one Chromium page and cleared it from a second page, then drew a departure and restored automatic routing. Regression checks cover early exits, direction, service stops and changes of runway. |
+| 2026-12-29 | Built westbound entries for 27R, 27L and 02 plus an Alpha resurfacing project that requires a bypass. Added directional noise fines. | Verified all three reversed runways from final to departure, an in-flight change of operating plan, detours around a real closure and departure-specific fines near homes. |
 
 ## Verification and limits
 

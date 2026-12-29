@@ -66,6 +66,7 @@ export function compileTaxiways(lanes, runways = []) {
         level,
         size: lane.size ?? 3,
         oneWay: !!lane.oneWay,
+        closed: !!lane.closed,
         cost: meters * (lane.weight ?? 1),
         length: meters,
         crosses,
@@ -130,6 +131,7 @@ export function route(
       frontier.delete(current)
       for (const { node, edge } of current.out) {
         if (
+          edge.closed ||
           edge.size < size ||
           unavailable.has(edge.id) ||
           unavailable.has(edge.lane) ||

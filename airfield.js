@@ -93,10 +93,28 @@ export function designAirfield(seed, ids = []) {
           ? -9.18
           : -8.45
   const right = has('cargo') ? 12.65 : has('link') || (has('ring') && district.sign === -1) ? 9.43 : 8.5
-  lane('alpha', [
-    [left, apron],
-    [right, apron],
-  ])
+  if (has('repave')) {
+    lane('alpha', [
+      [left, apron],
+      [-0.51, apron],
+    ])
+    lane(
+      'repaving',
+      [
+        [-0.51, apron],
+        [1.1, apron],
+      ],
+      { closed: true },
+    )
+    lane('alpha-east', [
+      [1.1, apron],
+      [right, apron],
+    ])
+  } else
+    lane('alpha', [
+      [left, apron],
+      [right, apron],
+    ])
   lane('west-entry', [
     [-8.45, apron],
     [-8, mainZ],
@@ -296,12 +314,65 @@ export function designAirfield(seed, ids = []) {
       { size: 2 },
     )
   }
+  if (has('westbound')) {
+    // Physical strip IDs stay constant when their active ends swap. Existing
+    // clearances keep the original geometry, and the wake follows the strip.
+    const [main] = layout.runways
+    lane('east-entry', [
+      [8.5, apron],
+      [8, mainZ],
+    ])
+    const newEntries = [
+      [8, mainZ],
+      [touch, mainZ],
+    ]
+    if (has('express')) {
+      lane(
+        'east-express',
+        [
+          [2.67, apron],
+          [2.4, mainZ],
+        ],
+        { size: 2 },
+      )
+      newEntries.push([2.4, mainZ])
+    }
+    const reverse = (r, label, entries, exits) => {
+      Object.assign(r, { a: r.b, b: r.a, label, entries, exits })
+    }
+    reverse(main, has('parallel') ? '27R' : '27', newEntries, [
+      [short, mainZ],
+      [-8, mainZ],
+    ])
+    const aux = layout.runways.find((r) => r.id === '09R')
+    if (aux) {
+      lane(
+        'south-east-entry',
+        [
+          [outer, southApron],
+          [outer, southZ],
+        ],
+        { size: aux.size },
+      )
+      reverse(aux, '27L', [aux.b], [aux.a])
+    }
+    const cross = layout.runways.find((r) => r.id === '20')
+    if (cross) {
+      lane('crosswind-south', [[3.24, southApron], cross.b], { size: 1 })
+      reverse(cross, '02', [cross.b], [cross.a])
+    }
+  }
   if (district) addDistrict(district, { layout, has, building, stand, land, lane })
   return layout
 }
 
 export function runwayFits(r, size, entry = r.a) {
   return r.size >= size && dist(entry, r.b) + 1e-4 >= minRoll[size]
+}
+export function portalsFor(r, size, arrival) {
+  return arrival
+    ? r.exits.filter((p) => dist(p, r.a) + 0.0001 >= minRoll[size])
+    : r.entries.filter((p) => runwayFits(r, size, p))
 }
 export function taxiRoute(
   plan,
@@ -313,7 +384,7 @@ export function taxiRoute(
 ) {
   if (!stand || !strip || size > stand.size || strip.size < size) return null
   const inbound = operation === 'arrival'
-  const portals = inbound ? strip.exits : strip.entries.filter((pt) => runwayFits(strip, size, pt))
+  const portals = portalsFor(strip, size, inbound)
   const options = intent
     ? portals.filter((p) => dist(p, intent.portal) < 0.001)
     : inbound

@@ -46,22 +46,32 @@ function local(field, [x, z]) {
   return [dot(delta, field.axis), dot(delta, normal(field.axis))]
 }
 const scaleFor = (r) => (r.id === '20' ? 0.58 : r.a[0] < -10 ? 0.87 : 1)
+export function approachName(r, side) {
+  const [x, z] = normal(r.axis)
+  return Math.abs(z) > Math.abs(x) ? (side * z > 0 ? 'South' : 'North') : side * x > 0 ? 'East' : 'West'
+}
+const townSide = (seed, r) => district(seed) * (r.axis[0] < -0.5 ? -1 : 1)
 export function fix(seed, side, r) {
   if (!r) r = airfield({ seed }).runways[0]
   const scale = scaleFor(r)
-  return place3(onStrip(r, -11 * scale, side * (side === district(seed) ? 10 : 7) * scale - 0.65), 3)
+  return place3(
+    onStrip(r, -11 * scale, side * (side === townSide(seed, r) ? 10 : 7) * scale - 0.65 * r.axis[0]),
+    3,
+  )
 }
 export const sideFor = (p, at) => (local(p.field, at)[1] < 0 ? -1 : 1)
 export function detour(p, side) {
   const [x, , z] = slots[p.slot]
   const entry = sideFor(p, [x, z])
-  return (side === entry ? 0 : 3) + (side === district(p.seed) ? 1 : 0)
+  return (side === entry ? 0 : 3) + (side === townSide(p.seed, p.field) ? 1 : 0)
 }
 export function closedApproach(s, p, side) {
-  return has(s, 'casino') && p.runway === mainId && side === district(s.seed)
+  return has(s, 'casino') && p.runway === mainId && p.field.axis[0] > 0 && side === district(s.seed)
 }
 function assignRunway(s, p, r) {
-  if (p.runway !== r.id) {
+  const reversal = p.field && dot(p.field.axis, r.axis) < 0
+  if (p.runway !== r.id || reversal) {
+    if (reversal) p.route *= -1
     delete p.taxi
     delete p.short
     delete p.path
@@ -192,9 +202,12 @@ function clear(s, p, to) {
       detour(candidate, p.route) +
       Math.min(7, Math.max(0, curve(candidate).getLength() - 43) / 8)
     candidate.noisy =
-      aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).noiseRunways.includes(strip.id)
+      aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).arrivalNoise.includes(strip.id)
+    candidate.works = has(s, 'repave')
   } else {
     candidate.state = 'Departing'
+    candidate.departureNoise =
+      aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).departureNoise.includes(strip.id)
     candidate.duration = path.taxiTime + path.dwell + 4
   }
   const error = conflict(s, candidate)
@@ -342,7 +355,12 @@ export function tick(s, dt) {
       p.age = 0
       s.stats.landed++
       if (p.noisy) s.stats.fines += 40
-      award(s, p, (p.kind === 4 ? 200 : 100) - (p.noisy ? 40 : 0), p.noisy ? ' · −40 noise' : '')
+      award(
+        s,
+        p,
+        (p.kind === 4 ? 200 : 100) + (p.works ? 25 : 0) - (p.noisy ? 40 : 0),
+        (p.works ? ' · works bonus' : '') + (p.noisy ? ' · −40 noise' : ''),
+      )
     } else if (p.state === 'Taxiing' && p.age >= p.travel) {
       p.state = 'At gate'
       p.age = 0
@@ -354,7 +372,13 @@ export function tick(s, dt) {
     } else if (p.state === 'Departing' && p.age >= p.duration) {
       s.stats.launched++
       if (p.wait) s.stats.treated++
-      award(s, p, p.wait ? 125 : 75, p.wait ? ' · winter bonus' : '')
+      if (p.departureNoise) s.stats.fines += 40
+      award(
+        s,
+        p,
+        (p.wait ? 125 : 75) - (p.departureNoise ? 40 : 0),
+        (p.wait ? ' · winter bonus' : '') + (p.departureNoise ? ' · −40 noise' : ''),
+      )
       return false
     }
     return true

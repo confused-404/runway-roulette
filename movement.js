@@ -1,4 +1,13 @@
-import { airfield, aircraftSize, standBy, stripBy, mainId, taxiRoute, runwayFits } from './airfield.js'
+import {
+  airfield,
+  aircraftSize,
+  standBy,
+  stripBy,
+  mainId,
+  taxiRoute,
+  runwayFits,
+  portalsFor,
+} from './airfield.js'
 import {
   dist,
   segmentDistance,
@@ -57,16 +66,12 @@ export function validIntent(plan, p, arrival, value) {
   const strip = chosenRunway(plan, p)
   const stand = standBy(plan, value.gate)
   if (!stand || !finite(value.portal) || (!arrival && stand.id !== p.gate)) return false
-  const options = arrival
-    ? strip.exits
-    : strip.entries.filter((q) => runwayFits(strip, aircraftSize(p.kind), q))
+  const options = portalsFor(strip, aircraftSize(p.kind), arrival)
   return options.some((q) => dist(q, value.portal) < 0.001)
 }
 export function taxiIntent(plan, p, arrival, gate, stroke) {
   const strip = chosenRunway(plan, p)
-  const options = arrival
-    ? strip.exits
-    : strip.entries.filter((q) => runwayFits(strip, aircraftSize(p.kind), q))
+  const options = portalsFor(strip, aircraftSize(p.kind), arrival)
   const last = stroke.at(-1)
   const portal = options.slice().sort((a, b) => dist(a, last) - dist(b, last))[0]
   return { gate, portal, stroke }
@@ -118,7 +123,8 @@ export function dispatchPlan(s, p, arrival, gate, short = p.short, closed = [], 
   // Align the timing of the plan and the simulation. A short midfield entry
   // speeds up departure only when there is enough pavement left for the aircraft.
   const fast = !arrival && dist(path.portal, strip.a) > 0.1
-  const express = fast && has(s, 'express') && Math.abs(path.portal[0] + 2) < 0.01
+  const express =
+    fast && has(s, 'express') && Math.abs(path.portal[0] - (strip.axis[0] > 0 ? -2 : 2.4)) < 0.01
   const base = arrival ? 4 : express ? 1 : fast ? 2.5 : 4
   const taxiTime = Math.max(base, distance / (express ? 6 : 4.6))
   const dwell = pad ? 3 : 0

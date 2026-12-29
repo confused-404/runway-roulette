@@ -129,6 +129,19 @@ export const projects = {
     cost: 'Shares crossings with eastbound traffic. Uses the east wing site.',
     excludes: ['east'],
   },
+  westbound: {
+    name: 'Westbound operations',
+    group: 'Runways',
+    benefit: 'Build opposite-end entries and bring flights in over the river.',
+    cost: 'Reverse the active strips. Old taxi plans reset at the shift change.',
+  },
+  repave: {
+    name: 'Apron resurfacing',
+    group: 'Taxiways',
+    benefit: 'The city pays 25 extra points for each landing.',
+    cost: 'The middle of Alpha closes. Route around the work site.',
+    needs: ['bypass'],
+  },
   casino: {
     name: 'Casino tower',
     group: 'City',
@@ -172,8 +185,8 @@ export function optionsFor(seed, ids, round = 1) {
   const choices = []
   const groups = [
     ['north', 'south', 'cargo', 'east', 'remote', 'pier', 'wide', 'transfer', 'district', 'gallery'],
-    ['parallel', 'crosswind', 'long', 'stretch'],
-    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring'],
+    ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
+    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave'],
   ]
   for (const [index, group] of groups.entries()) {
     const pool = group.filter((id) => legal.includes(id))

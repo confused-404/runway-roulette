@@ -70,9 +70,10 @@ export function coordinateCity(plan, city) {
         Array.from({ length: 3 }, (_, i) => [noise.x + 1.15 + i * 1.22, 0.65 + sign * 1.52]),
       )
     : []
-  const noiseRunways = plan.runways
-    .filter((r) => envelopes(r).some((z) => homes.some((p) => inside(p, z.polygon))))
-    .map((r) => r.id)
+  const exposed = zones.filter((z) => homes.some((p) => inside(p, z.polygon)))
+  const arrivalNoise = exposed.filter((z) => !z.outbound).map((z) => z.runway)
+  const departureNoise = exposed.filter((z) => z.outbound).map((z) => z.runway)
+  const noiseRunways = [...new Set([...arrivalNoise, ...departureNoise])]
   // Test for candidate land beyond supply, not just the currently occupied buildings.
   const river = city.line(20, -32, 20, 32)
   for (const lot of plan.land) {
@@ -103,6 +104,8 @@ export function coordinateCity(plan, city) {
     heightRisks,
     homes,
     noiseRunways,
+    arrivalNoise,
+    departureNoise,
     obstacle,
     cap: (p, radius = 0) => Math.min(...zones.map((zone) => heightCap(zone, p, radius))),
   }

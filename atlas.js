@@ -134,6 +134,10 @@ function paint(master, layer, previous, live) {
     for (const g of plan.stands)
       labels += tag(g.at, g.id, 'stand-label', 0.2, changed('stands', g) ? gold : colors[g.size])
   }
+  if (layer === 'field')
+    for (const lane of plan.lanes.filter((l) => l.closed)) {
+      labels += tag(mix(lane.points[0], lane.points.at(-1), 0.5), 'Closed', 'warning', 0.25)
+    }
   if (layer !== 'land') {
     for (const [index, r] of plan.runways.entries()) {
       labels += tag(onStrip(r, 1.42), r.label, 'strip-label ' + (changed('runways', r) ? 'new' : ''), 0.28)
@@ -147,7 +151,13 @@ function paint(master, layer, previous, live) {
     }
   }
   if (layer === 'air' || (previous && !previous.obstacle)) {
-    if (obstacle) labels += tag(obstacle.at, 'Tower · closed approach', 'warning', 4)
+    if (obstacle)
+      labels += tag(
+        obstacle.at,
+        plan.runways[0].axis[0] < 0 ? 'Casino tower' : 'Tower · closed approach',
+        'warning',
+        4,
+      )
   }
   if (homes.length && (layer === 'air' || (previous && !previous.homes.length))) {
     labels += tag(mix(homes[0], homes.at(-1), 0.5), 'Noise zone', 'warning')

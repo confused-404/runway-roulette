@@ -189,6 +189,20 @@ export function drawAirport(master, box) {
         band(a, b, width, 0.106, 0.044, slate, 0.3)
       }
       band(a, b, 0.055, 0.138, 0.015, amber, 0.035)
+      if (lane.closed) {
+        band(a, b, width, 0.142, 0.024, 0x644d42)
+        const dir = unit(a, b),
+          across = normal(dir)
+        for (let j = 0; j < 5; j++) {
+          const mid = mix(a, b, 0.12 + j * 0.19)
+          const delta = add(mul(across, width * 0.36), mul(dir, 0.115))
+          band(add(mid, delta), add(mid, mul(delta, -1)), 0.131, 0.161, 0.018, j % 2 ? cream : 0xff9335)
+        }
+        for (const end of [a, b]) {
+          const at = add(end, mul(dir, end === a ? 0.09 : -0.09))
+          band(add(at, mul(across, -0.4)), add(at, mul(across, 0.4)), 0.11, 0.22, 0.22, 0xdc5342)
+        }
+      }
       if (!lane.spur && dist(a, b) > 1.2) {
         const side = normal(unit(a, b))
         for (let d = 0.5; d < dist(a, b) - 0.28; d += 1.45) {
@@ -228,6 +242,9 @@ export function drawAirport(master, box) {
         mark(sign < 0 ? 0.06 : r.length - 0.06, (i * r.width) / 9, 0.71, r.width * 0.052)
     }
     for (let n = 1; n < r.length - 0.6; n += 1.05) mark(n, 0, 0.58, 0.065)
+    // Point down the selected departure direction, including after a reversal.
+    for (const sign of [-1, 1])
+      band(onStrip(r, 1.21, sign * r.width * 0.18), onStrip(r, 1.61), 0.085, h + 0.028, 0.019, 0x87fff1)
     // Paired touchdown bars and distance markers scale with the strip.
     for (const sign of [-1, 1]) {
       for (const d of [2.35, r.length - 2.35]) {

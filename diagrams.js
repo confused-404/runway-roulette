@@ -1,6 +1,6 @@
 import { proposal } from './planning.js'
 import { projects } from './projects.js'
-import { airfield } from './airfield.js'
+import { airfield, onStrip } from './airfield.js'
 
 const points = (ps) => ps.map((p) => p.map((n) => +n.toFixed(2)).join(',')).join(' ')
 const poly = (ps, color) => '<polygon points="' + points(ps) + '" fill="' + color + '"/>'
@@ -30,12 +30,22 @@ export function diagram(after, before = null) {
   let art = ''
   for (const lot of p.land) art += poly(lot.polygon, changed('land', lot) ? '#446154' : '#234854')
   for (const lane of p.lanes)
-    art += trace(lane.points, lane.spur ? 0.18 : 0.36, changed('lanes', lane) ? gold : '#87a0ac')
+    art += trace(
+      lane.points,
+      lane.spur ? 0.18 : 0.36,
+      lane.closed ? '#ff765c' : changed('lanes', lane) ? gold : '#87a0ac',
+    )
   for (const r of p.runways) {
-    const revised = !base ? false : !base.runways.some((q) => r.id === q.id && r.length === q.length)
+    const revised = !base
+      ? false
+      : !base.runways.some((q) => r.id === q.id && r.length === q.length && r.axis[0] === q.axis[0])
     art +=
       poly(r.polygon, revised ? gold : steel) +
       trace([r.a, r.b], 0.11, revised ? '#473518' : '#eaf4eb', '.7 .44')
+    art += poly(
+      [onStrip(r, 2), onStrip(r, 0.59, -r.width * 0.32), onStrip(r, 0.59, r.width * 0.32)],
+      revised ? '#473518' : '#96fff1',
+    )
   }
   for (const k of ['terminals', 'facilities'])
     for (const b of p[k]) art += poly(b.polygon, changed(k, b) ? gold : '#e4f0eb')
@@ -93,9 +103,11 @@ export function voteCard(state, id) {
   const { before, after, change } = proposal(state, id)
   const item = projects[id]
   const cost =
-    id === 'casino'
-      ? 'The ' + (after.city.side > 0 ? 'south' : 'north') + ' approach to 09 closes.'
-      : item.cost
+    id === 'casino' && after.plan.runways[0].axis[0] < 0
+      ? 'The tower occupies the west approach. Your arrivals use the river.'
+      : id === 'casino'
+        ? 'The ' + (after.city.side > 0 ? 'south' : 'north') + ' approach to 09 closes.'
+        : item.cost
   return (
     '<button id="' +
     id +

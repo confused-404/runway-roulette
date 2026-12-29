@@ -3,8 +3,8 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen,cameraVersion} from './scene.js'
-import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor} from './game.js'
-import {airfield,stripBy,classes,aircraftSize,runwayFits} from './airfield.js'
+import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName} from './game.js'
+import {airfield,stripBy,classes,aircraftSize,portalsFor} from './airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
 import {drawAtlas,legend,layers} from './atlas.js'
@@ -125,7 +125,7 @@ function updateMap(s,p,active){
  choices.innerHTML='<label>Runway <kbd>R</kbd></label>'+plan.runways.map(r=>'<button data-rwy="'+r.id+'">'+r.label+'<small>'+classes[r.size]+'</small></button>').join('')
  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>send('runway',selected,b.dataset.rwy))
  }
- choices.hidden=plan.runways.length<2||!p
+ choices.hidden=(plan.runways.length<2&&plan.runways[0].label==='09')||!p
  for(const el of choices.querySelectorAll('button')){
  const r=stripBy(plan,el.dataset.rwy)
  el.disabled=!(active||p?.state==='At gate')||r.size<aircraftSize(p.kind)
@@ -144,7 +144,7 @@ function updateMap(s,p,active){
  const [x,y,z]=fix(s.seed,side,p.field)
  el.world=[x,z,y]
  el.disabled=closedApproach(s,p,side)
- const title=p.runway==='20'?(i?'West':'East'):(i?'South':'North')
+ const title=approachName(p.field,side)
  el.textContent=title+(el.disabled?' ×':detour(p,side)?' +'+detour(p,side)+'s':'')
  el.classList.toggle('chosen',!p.path&&p.route===side)
  })
@@ -200,7 +200,7 @@ function showTaxi(p,intent,arrival=false,gate=p.gate,sketching=false){
  groundTrace.style.display=''
  groundTrace.hidden=false
  const r=chosenRunway(airfield(state),p)
- const portals=(arrival?r.exits:r.entries.filter(a=>runwayFits(r,aircraftSize(p.kind),a)))
+ const portals=portalsFor(r,aircraftSize(p.kind),arrival)
  groundTrace.lastChild.innerHTML=sketching?portals.map(at=>{
  const [x,y]=screen(...at,.3)
  return '<circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(dist(at,path.portal)<.001?'#fff3ca':'#152e42')+'" stroke="#ffd66d" stroke-width="2"/>'
