@@ -27,63 +27,145 @@ export function buildCity(scene,s){
  box(x,.23,z,.11,.45,.11,0x85553c)
  trees.push([x,h*.68,z,h,h*1.3,h,rand()<.5?0x28956c:0x52af66])
  }
- box(0,-.25,0,160,.35,95,0x819d7b)
+ box(0,-.25,0,160,.35,95,0x97b982)
  const strip=(a,b,width,y,c)=>{
  const [x,z]=a,[u,v]=b
  box((x+u)/2,y,(z+v)/2,Math.hypot(u-x,v-z)+.08,.026,width,c,Math.atan2(v-z,u-x))
  }
- // Voronoi districts. The central site reserves the airfield envelope.
- const sites=[[0,0],[22,0],[-22,0],[0,14],[0,-14]]
- for(let i=0;i<1200;i++){
- const x=rand()*94-47,z=rand()*58-29
- if(x*x+z*z<22*Math.abs(x)+14*Math.abs(z))continue
- const gap=3.6+rand()*3
- if(sites.every(([u,v])=>Math.hypot(x-u,z-v)>gap))sites.push([x,z])
+ // A continuous coordinate field aligns streets, plots and river banks.
+ const phase=rand()*6.28
+ const field=(u,v)=>{
+ const west=Math.max(0,Math.min(1,(-u-10)/16))
+ const east=Math.exp(-((u-20)**2)/95)
+ const outer=Math.max(0,Math.min(1,(Math.abs(v)-7)/10))
+ return [u+east*2.25*Math.sin(v*.21+phase)+west*1.45*Math.sin(v*.24)+outer*.85*Math.sin(u*.18+v*.1),
+ v+west*2.6*Math.sin(u*.22+phase)+outer*1.8*Math.sin(u*.16+phase)+Math.max(0,u-24)*.08]
+ }
+ // Continuous ribbons avoid gaps and pileups of boxes along curved roads.
+ const verts=[],colors=[],indices=[],tint=new T.Color()
+ function ribbon(path,width,height,col){
+ const base=verts.length/3
+ tint.set(col)
+ path.forEach(([x,z],i)=>{
+ const a=path[Math.max(0,i-1)],b=path[Math.min(i+1,path.length-1)]
+ const dx=b[0]-a[0],dz=b[1]-a[1],k=width*.5/Math.hypot(dx,dz)
+ for(const side of [-1,1]){
+ verts.push(x-side*dz*k,height,z+side*dx*k);colors.push(tint.r,tint.g,tint.b)
+ }
+ const j=base+2*i
+ if(i)indices.push(j-2,j-1,j,j,j-1,j+1)
+ })
+ }
+ const segment=(x,z,u,v)=>{
+ const n=Math.ceil(Math.hypot(u-x,v-z)*1.5)
+ return Array.from({length:n+1},(_,i)=>field(x+(u-x)*i/n,z+(v-z)*i/n))
+ }
+ const river=segment(20,-32,20,32)
+ ribbon(river,5.8,-.071,0x72aa82)
+ ribbon(river,3.85,-.065,0xe2d6ad)
+ ribbon(river,3.52,-.061,0x54b3ba)
+ ribbon(river,2.89,-.059,0x439eae)
+ for(let v=-28;v<28;v+=.72){
+ for(const side of [-1,1]){
+ if(Math.abs(v-7)<1||Math.abs(v+7)<1||Math.abs(v-18)<1||Math.abs(v+18)<1)continue
+ tree(...field(20+side*(2.25+rand()*.51),v))
+ }
+ }
+ const streets=(path,main=false,bridge=false)=>{
+ const width=main?.84:.4
+ ribbon(path,width+.23,-.052,bridge?0xe7e0c9:0xc4c6b8)
+ ribbon(path,width,-.038,main?0x56656b:0x7d8989)
+ if(main){
+ ribbon(path,.046,-.03,0xe4d7a5)
+ for(let i=1;i<path.length-1;i+=2)ribbon(path.slice(i,i+2),.059,-.029,0x56656b)
+ }
  }
  const circuits=[]
- for(const site of sites){
- const [cx,cz]=site
- let poly=[[-50,-32],[50,-32],[50,32],[-50,32]]
- for(const [u,v] of sites){
- const side=([x,z])=>(x-(cx+u)/2)*(u-cx)+(z-(cz+v)/2)*(v-cz)
- const next=[]
- for(let i=0;i<poly.length;i++){
- const a=poly[i],b=poly[(i+1)%poly.length],f=side(a),g=side(b)
- if(f<=0)next.push(a)
- if((f<=0)!==(g<=0))next.push(a.map((n,j)=>n+(b[j]-n)*f/(f-g)))
+ const bands=[-29,-23,-18,-12,-7,0,7,12,18,23,29]
+ for(const z of bands){
+ const arterial=Math.abs(z)===7||Math.abs(z)===18
+ streets(segment(-48,z,z===0?-11:16.5,z),arterial)
+ if(z===0)streets(segment(11,z,16.5,z))
+ streets(segment(23.5,z,48,z),arterial)
+ if(arterial)streets(segment(16.5,z,23.5,z),true,true)
  }
- poly=next
- }
- if(poly.length<3)continue
- circuits.push(poly)
- const park=rand()<.13,dense=cz*district(s.seed)>0&&Math.abs(cx-9)<14
- for(let i=0;i<poly.length;i++){
- const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)
- if(len<.1)continue
- const angle=Math.atan2(dz,dx),width=len>5?.87:len>3?.55:.36
- strip(a,b,width+.16,-.044,0xadb39e);strip(a,b,width,-.013,0x586469)
- if(width>.7)strip(a,b,.028,.006,0xdac998)
- if(site===sites[0])continue
- const lots=Math.max(1,Math.floor(len/(1.15+rand())))
- for(let j=0;j<lots;j++){
- const t=(j+.5)/lots,dist=width/2+.83
- const x=a[0]+dx*t-dz/len*dist,z=a[1]+dz*t+dx/len*dist
- const w=Math.min(2,len/lots*.81),d=.65+rand()*.66
- const radius=Math.hypot(w,d)/2+.3
- if(!poly.every(([px,pz],k)=>{
- const [qx,qz]=poly[(k+1)%poly.length]
- return (qx-px)*(z-pz)-(qz-pz)*(x-px)>=radius*Math.hypot(qx-px,qz-pz)
- }))continue
- if(park||rand()<.19){tree(x,z);continue}
- const h=.34+rand()*(dense?2.15:.85)
- box(x,.02,z,w+.22,.06,d+.2,0xabb0a1,angle)
- box(x,h/2+.05,z,w,h,d,dense?0x78949b:0xb6aa98,angle)
- box(x,h+.09,z,w+.06,.1,d+.06,[0xdad7c6,0x909da1,0xba826a,0xc5b9aa][Math.floor(rand()*4)],angle)
- if(h>1)box(x,h+.2,z,w*.47,.2,d*.47,0x697f86,angle)
+ for(const x of [-28,-11,11,16.5,23.5,36])streets(segment(x,-29,x,29),x===-11||x===11||x===36)
+ const roofs=[0xae6959,0xc98b6c,0x8c7470,0xd9aa88,0x526d7b]
+ function building(u,v,w,d,h,style){
+ const [x,z]=field(u,v),[a,b]=field(u+.1,v)
+ const yaw=Math.atan2(b-z,a-x)
+ const part=(dx,dz,y,width,depth,height,c)=>box(x+dx*Math.cos(yaw)-dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)+dx*Math.sin(yaw),width,height,depth,c,yaw)
+ part(.14,.15,-.043,w+.28,d+.24,.045,0x6f906f)
+ part(0,0,h/2,w,d,h,style===2?0x577f90:0xe4d7be)
+ if(style===0){
+ const roof=roofs[Math.floor(rand()*roofs.length)]
+ part(0,0,h,w+.09,d+.08,.13,roof)
+ part(0,0,h+.11,w*.91,d*.62,.13,roof)
+ part(0,0,h+.19,w*.79,d*.22,.07,0x965c4e)
+ }else{
+ part(0,0,h,w+.04,d+.04,.13,style===1?0xc2cfd0:0xe1e5db)
+ part(-w*.14,0,h+.12,w*.46,d*.54,.16,0x99a8a8)
+ part(w*.28,d*.18,h+.11,.22,.27,.15,0x687982)
+ if(style===2)for(let y=.4;y<h-.2;y+=.45)part(0,0,y,w+.04,d+.04,.06,0xb9cfcb)
  }
  }
- if(site!==sites[0])for(let i=0;i<4;i++)tree(cx+rand()-.5,cz+rand()-.5)
+ for(let row=1;row<bands.length;row++){
+ const z=bands[row-1],v=bands[row],mid=(z+v)/2
+ for(const [left,right] of [[-48,-28],[-28,-11],[-11,11],[11,16.5],[23.5,36],[36,48]]){
+ if(left===-11&&Math.abs(mid)<7)continue
+ const count=Math.max(1,Math.round((right-left)/(6.2+rand()*2)))
+ let x=left
+ for(let k=1;k<=count;k++){
+ const u=k===count?right:left+(right-left)*k/count+(rand()-.5)*1.45
+ if(k<count)streets(segment(u,z,u,v))
+ const loop=[segment(x,z,u,z),segment(u,z,u,v),segment(u,v,x,v),segment(x,v,x,z)]
+ circuits.push(loop.flatMap(edge=>edge.slice(0,-1)))
+ const cx=(x+u)/2
+ const dense=Math.hypot(cx-8,mid-district(s.seed)*12)<9
+ const industrial=Math.abs(mid)<7&&x>=11&&u<=16.5
+ const park=rand()<.16
+ if(park&&u-x>5.7&&Math.abs(cx)<30&&row%2===0){
+ const [px,pz]=field(cx,mid),[qx,qz]=field(cx+.1,mid)
+ const angle=Math.atan2(qz-pz,qx-px)
+ const pitch=(offset,w,d,y,c)=>box(px+offset*Math.cos(angle),y,pz+offset*Math.sin(angle),w,.018,d,c,angle)
+ pitch(0,4.24,2.68,-.05,0x60a56b)
+ pitch(0,3.96,2.42,-.026,ivory)
+ for(const sign of [-1,1]){
+ pitch(sign*.98,1.9,2.31,-.005,0x47976a)
+ pitch(sign*1.76,.4,1,.017,ivory)
+ pitch(sign*1.76,.32,.92,.038,0x47976a)
  }
+ for(let n=-2;n<=2;n++)tree(...field(cx+n,mid+1.74))
+ }else if(park){
+ for(let n=0;n<17;n++)tree(...field(x+.8+rand()*(u-x-1.6),z+.8+rand()*(v-z-1.6)))
+ ribbon(segment(x+.65,mid,u-.65,mid),.14,-.018,0xe6d3a7)
+ }else{
+ const style=dense?2:industrial?1:0
+ const lots=Math.max(1,Math.floor((u-x-1)/(style?2.1:1.38)))
+ const step=(u-x-1.52)/lots
+ const depth=(v-z-1.6)/2
+ for(let i=0;i<lots;i++){
+ const a=x+.76+step*(i+.5)
+ for(const sign of [-1,1]){
+ const b=mid+sign*depth*.56
+ if(Math.hypot(a+19,b-district(s.seed)*10)<1.65)continue
+ const h=dense?1.1+rand()*1.68:industrial?.7:.32+rand()*.32
+ building(a,b,step*(style?.82:.68),Math.min(depth*.76,style?1.9:1.12),h,style)
+ if(!style&&rand()>.27)tree(...field(a+step*.39,b-sign*.45))
+ }
+ }
+ if(!style)for(let j=0;j<4;j++)tree(...field(x+1+rand()*(u-x-2),mid))
+ }
+ x=u
+ }
+ }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geo.setIndex(indices)
+ const pavement=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+ group.add(new T.Mesh(geo,pavement))
  configureTraffic(circuits)
  // Airport perimeter, service lanes, terminal and two runway turnoffs.
  box(0,0,0,19.2,.08,11.2,lawn)
@@ -130,7 +212,7 @@ export function buildCity(scene,s){
  }
  instances(group,cube,blocks);instances(group,crown,trees)
  scene.add(group)
- return ()=>{scene.remove(group);group.children.forEach(m=>m.dispose())}
+ return ()=>{scene.remove(group);geo.dispose();pavement.dispose();group.children.forEach(m=>m.dispose?.())}
 }
 
 // Each row samples an actual road circuit at equal arc-length intervals.
