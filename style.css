@@ -132,3 +132,4 @@ dialog:has(#ok){font-size:clamp(14px,1vw,17px);width:32em}
 #reset-taxi{bottom:5.2em}
 .stand.planned{background:#ffd561;border-color:#102b40;box-shadow:0 0 0 2px #ffe778}
 @media(max-width:1280px){#taxi-eta{bottom:9.8em}#reset-taxi{bottom:13em}}
+#sketch.blocked .line{stroke:#ff755c}

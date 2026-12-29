@@ -145,6 +145,7 @@ export function recap(state) {
       ['Landings', stats.landed],
       ['Departures', stats.launched],
       ['Diversions', stats.diverted],
+      ['Go-arounds', stats.waveOffs ?? 0],
       ['Fuel losses', stats.lost],
       ['De-iced', stats.treated],
       ['Noise fines', stats.fines],

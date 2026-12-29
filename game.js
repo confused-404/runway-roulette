@@ -2,7 +2,7 @@ import { CurvePath, CubicBezierCurve3, Vector3 } from 'three'
 import { airfield, aircraftSize, mainId, standBy, stripBy, onStrip, runwayFits } from './airfield.js'
 import { available, history, has, projects, optionsFor } from './projects.js'
 import { masterPlan } from './planning.js'
-import { dot, sub, normal } from './geometry.js'
+import { dot, sub, normal, pointDistance } from './geometry.js'
 import {
   chosenRunway,
   dispatchPlan,
@@ -87,6 +87,75 @@ function assignRunway(s, p, r) {
     delete p.path
   }
 }
+export function towerConflict(s, p, course) {
+  if (!has(s, 'casino')) return false
+  course ??= curve(p)
+  const obstacle = masterPlan(s).obstacle
+  if (!obstacle) return false
+  // The protected radius includes the roof and a wing margin. Check every
+  // drawn segment, even when the last stroke ends on the open side.
+  let prev = course.getPoint(0)
+  for (const segment of course.curves) {
+    for (let j = 1; j <= 16; j++) {
+      const next = segment.getPoint(j / 16)
+      if (
+        Math.min(prev.y, next.y) < obstacle.height + 0.32 &&
+        pointDistance(obstacle.at, [prev.x, prev.z], [next.x, next.z]) < 1.46
+      )
+        return true
+      prev = next
+    }
+  }
+  return false
+}
+export const canWaveOff = (p) => p?.state === 'Landing' && p.age < p.duration * 0.75
+// A missed approach starts at the interpolated flight, climbs along the
+// current heading and meets the holding orbit on its tangent. Only four
+// points and the rejoin phase need to travel to the other controllers.
+function waveOff(s, p) {
+  if (!canWaveOff(p)) return 'Already on the runway'
+  const t = p.age / (0.75 * p.duration),
+    path = curve(p)
+  const start = path.getPoint(t)
+  const heading = path.getPoint(Math.min(1, t + 0.015)).sub(start)
+  heading.y = 0
+  if (heading.length() < 0.0001) heading.set(p.field.axis[0], 0, p.field.axis[1])
+  heading.normalize()
+  const [cx, , cz] = slots[p.slot]
+  const angle = Math.atan2((start.x - cx) / 6.2, (start.z - cz) / 4.7) + 0.95
+  const finish = new Vector3(cx + 6.2 * Math.sin(angle), 4.8, cz + 4.7 * Math.cos(angle))
+  const tangent = new Vector3(6.2 * Math.cos(angle), 0, -4.7 * Math.sin(angle)).normalize()
+  const distance = start.distanceTo(finish)
+  const climb = start.clone().addScaledVector(heading, Math.min(6, distance * 0.28 + 2))
+  climb.y = 5.3
+  const join = finish.clone().addScaledVector(tangent, -Math.min(6, distance * 0.31 + 1))
+  join.y = 5.25
+  const points = [start, climb, join, finish]
+  p.climb = points.map((q) => q.toArray())
+  p.rejoin = (angle - p.slot + Math.PI * 4) / 0.47
+  p.duration = Math.max(4, new CubicBezierCurve3(...points).getLength() / 5.6)
+  p.age = 0
+  p.state = 'Going around'
+  p.fuel = Math.max(0.1, p.fuel - 3)
+  cache.delete(p)
+  for (const key of [
+    'start',
+    'path',
+    'track',
+    'park',
+    'entryAge',
+    'gate',
+    'travel',
+    'noisy',
+    'works',
+    'wait',
+    'padIndex',
+  ])
+    delete p[key]
+  s.stats.waveOffs++
+  s.notice = p.id + ' going around · Gate released'
+  s.ttl = 3
+}
 export function ballot(s) {
   return s.offers?.length ? s.offers : optionsFor(s.seed, history(s), s.shift)
 }
@@ -108,6 +177,23 @@ export function startNextShift(s, votes) {
       if (airborne(p) || p.state === 'At gate') assignRunway(s, p, chosenRunway(plan, p))
     if (deal === 'estates') s.score += 350
     s.notice = projects[deal].name + ' approved · Shift ' + (s.shift + 1)
+    if (deal === 'casino') {
+      for (const p of s.planes) {
+        if (!canWaveOff(p) || !towerConflict(s, p)) continue
+        // Do not recall an aircraft which has already passed the new tower.
+        const path = curve(p),
+          start = p.age / (0.75 * p.duration),
+          building = masterPlan(s).obstacle
+        if (
+          !Array.from({ length: 80 }, (_, i) => path.getPoint(start + ((1 - start) * i) / 79)).some(
+            (q) => Math.hypot(q.x - building.at[0], q.z - building.at[1]) < 1.55,
+          )
+        )
+          continue
+        waveOff(s, p)
+        s.notice = 'New tower · ' + p.id + ' going around'
+      }
+    }
   } else {
     s.notice = 'Full build-out · Shift ' + (s.shift + 1)
   }
@@ -157,7 +243,7 @@ export function fresh(seed = 1, initial = [], shiftCount = 2) {
     phase: 'ready',
     notice: '',
     ttl: 0,
-    stats: { landed: 0, launched: 0, lost: 0, diverted: 0, treated: 0, fines: 0 },
+    stats: { landed: 0, launched: 0, lost: 0, diverted: 0, treated: 0, fines: 0, waveOffs: 0 },
   }
   airfield(s)
   for (let i = 0; i < 3; i++) spawn(s)
@@ -201,6 +287,8 @@ function clear(s, p, to) {
       types[p.kind][3] +
       detour(candidate, p.route) +
       Math.min(7, Math.max(0, curve(candidate).getLength() - 43) / 8)
+    if (candidate.path && towerConflict(s, candidate))
+      return 'Casino tower in path · Redraw or choose a preset'
     candidate.noisy =
       aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).arrivalNoise.includes(strip.id)
     candidate.works = has(s, 'repave')
@@ -249,6 +337,8 @@ export function command(s, id, action, who, to) {
       return 'Invalid path'
     const side = sideFor(p, to.at(-1))
     if (closedApproach(s, p, side)) return 'Approach closed'
+    if (towerConflict(s, { ...p, path: to, route: side }))
+      return 'Casino tower in path · Redraw or choose a preset'
     p.route = side
     p.path = to
     return
@@ -286,7 +376,10 @@ export function command(s, id, action, who, to) {
     delete p.path
     return
   }
-  if (action === 'service' && p.state === 'At gate') {
+  if (action === 'wave') {
+    const error = waveOff(s, p)
+    if (error) return error
+  } else if (action === 'service' && p.state === 'At gate') {
     if (p.remaining || p.step >= services.length) return 'Already assigned'
     const capacity = p.step === 1 && has(s, 'maintenance') ? 2 : 1
     if (s.planes.filter((a) => a.remaining && a.step === p.step).length >= capacity)
@@ -339,7 +432,7 @@ export function tick(s, dt) {
       p.step++
       delete p.remaining
     }
-    if (airborne(p)) {
+    if (airborne(p) || p.state === 'Going around') {
       p.fuel -= dt * (p.state === 'Holding' ? 0.74 : 1)
       if (p.fuel <= 0) {
         s.lives = Math.max(0, s.lives - 1)
@@ -348,6 +441,14 @@ export function tick(s, dt) {
         s.ttl = 3
         return false
       }
+    }
+    if (p.state === 'Going around' && p.age >= p.duration) {
+      p.state = 'Holding'
+      p.age = p.rejoin
+      delete p.climb
+      delete p.rejoin
+      cache.delete(p)
+      assignRunway(s, p, chosenRunway(airfield(s), p))
     }
     if (p.state === 'Diverting' && p.age >= 3) return false
     if (p.state === 'Landing' && p.age >= p.duration) {
@@ -426,7 +527,13 @@ export function simplify(samples, tolerance = 0.85) {
 }
 const cache = new WeakMap()
 export function curve(p) {
-  if (p.start && cache.has(p)) return cache.get(p)
+  if ((p.start || p.climb) && cache.has(p)) return cache.get(p)
+  if (p.climb) {
+    const c = new CurvePath()
+    c.add(new CubicBezierCurve3(...p.climb.map((q) => new Vector3(...q))))
+    cache.set(p, c)
+    return c
+  }
   const start = p.start || position(p),
     a = (p.entryAge ?? p.age) * 0.47 + p.slot
   const nodes = [new Vector3(...start)]
@@ -502,6 +609,7 @@ export function position(p) {
     const f = Math.min(1, t / p.duration)
     return f < 0.75 ? approach(p, f / 0.75) : line(place3(p.field.a), place3(p.track[0]), (f - 0.75) * 4)
   }
+  if (p.state === 'Going around') return approach(p, t / p.duration)
   if (p.state === 'Taxiing') return place3(surfacePosition(p, t))
   if (p.state === 'At gate') return place3(p.park)
   if (p.state === 'Departing') return departurePosition(p, t)

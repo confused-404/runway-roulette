@@ -100,3 +100,71 @@ test('homes west of an extended 27 receive departure, not arrival, noise', () =>
   run(s, 12)
   assert.equal(s.stats.fines, 40)
 })
+
+test('a go-around follows the flight into holding, frees the gate and spends fuel', () => {
+  for (const ratio of [0.03, 0.41, 0.74]) {
+    const s = fresh(15, ['parallel']),
+      [a, b] = s.planes
+    ok(s, a, 'clear', 'A')
+    tick(s, a.duration * ratio)
+    const fuel = a.fuel,
+      before = position(a)
+    ok(s, a, 'wave')
+    assert.deepEqual(position(a), before)
+    assert.equal(a.gate, undefined)
+    assert.equal(s.stats.waveOffs, 1)
+    const join = position({ ...a, age: a.duration })
+    ok(s, b, 'clear', 'A')
+    tick(s, a.duration + 0.001)
+    assert.equal(a.state, 'Holding')
+    assert.ok(position(a).every((v, i) => Math.abs(v - join[i]) < 0.001))
+    assert.ok(a.fuel < fuel - 6)
+    run(s, 22)
+    ok(s, a, 'clear', 'B')
+    assert.deepEqual(approach(a, 0), a.start)
+    run(s, 23)
+    assert.equal(a.state, 'At gate')
+  }
+  const s = fresh(),
+    p = s.planes[0]
+  ok(s, p, 'clear')
+  tick(s, p.duration * 0.76)
+  assert.match(command(s, p.id, 'wave', 1), /runway/)
+  assert.equal(p.gate, 'A')
+})
+test('a high-rise blocks a drawn path even if the final waypoint is on the legal side', () => {
+  const s = fresh(1, ['casino']),
+    p = s.planes[0]
+  assert.match(
+    command(s, p.id, 'draw', 1, [
+      [-23, 10],
+      [-19, 10],
+      [-15, 10],
+      [-25, -6],
+    ]),
+    /tower/,
+  )
+  assert.ok(!p.path)
+  ok(s, p, 'draw', [
+    [-27, -2],
+    [-23, -7],
+  ])
+  ok(s, p, 'clear')
+})
+test('a new tower calls off a committed conflicting approach and offers the other side', () => {
+  const s = fresh(1)
+  const p = s.planes[1]
+  ok(s, p, 'route', 1)
+  ok(s, p, 'clear', 'C')
+  run(s, 0.5)
+  const before = position(p)
+  s.phase = 'vote'
+  s.offers = ['casino']
+  startNextShift(s, ['casino'])
+  assert.equal(p.state, 'Going around')
+  assert.deepEqual(position(p), before)
+  assert.equal(p.gate, undefined)
+  run(s, 14)
+  assert.equal(p.state, 'Holding')
+  assert.equal(p.route, -1)
+})

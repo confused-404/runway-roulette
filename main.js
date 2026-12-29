@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen,cameraVersion} from './scene.js'
-import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName} from './game.js'
+import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from './game.js'
 import {airfield,stripBy,classes,aircraftSize,portalsFor} from './airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
@@ -67,7 +67,10 @@ function update(){
  }
  $('reset-taxi').hidden=!p?.taxi
  $('clear').disabled=(!active&&!launch)||!!p?.remaining
- $('hold').disabled=!active||p.state==='Holding'
+ const going=p?.state==='Landing'
+ $('hold').disabled=going?!canWaveOff(p):!active||p.state==='Holding'
+ $('hold').querySelector('span').textContent=going?'Go around':'Hold'
+ $('hold').title=going?'Break off before touchdown, release the gate and rejoin holding':'Save fuel in the holding orbit'
  $('divert').disabled=!active
  for(const [id,el] of tags)if(!s.planes.some(a=>a.id===id)){el.remove();tags.delete(id)}
  for(const a of s.planes){
@@ -171,7 +174,10 @@ function showRoute(d=''){
 }
 const project=v=>screen(v.x,v.z,v.y).map(n=>n.toFixed(1)).join(' ')
 function showFlight(p){
- const segments=curve(p).curves
+ const course=curve(p)
+ const blocked=!!(p.path&&airborne(p)&&towerConflict(state,p,course))
+ sketch.classList.toggle('blocked',blocked)
+ const segments=course.curves
  let d='M'+project(segments[0].v0)
  for(const {v1,v2,v3} of segments)d+=' C'+[v1,v2,v3].map(project).join(' ')
  showRoute(d)
@@ -306,7 +312,7 @@ function frame(t){
  },s)
  if(!drawing){
  const plane=s.planes.find(p=>p.id===selected)
- if(plane&&['Inbound','Holding','Landing'].includes(plane.state))showFlight(plane)
+ if(plane&&['Inbound','Holding','Landing','Going around'].includes(plane.state))showFlight(plane)
  else showRoute()
  if(plane?.state==='At gate')showTaxi(plane,plane.taxi)
  else if(airborne(plane)&&(hoverGate||plane.taxi)){
@@ -392,7 +398,7 @@ function modalUpdate(){
 }
 $('team').onclick=crewPanel
 $('reset-taxi').onclick=()=>send('resetTaxi')
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag from a free gate toward the runway to plan the taxi in, then confirm with 1. Drag a parked flight along your preferred taxiways to a runway entry to plan its launch. X restores automatic taxiing. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag from a free gate toward the runway to plan the taxi in, then confirm with 1. Drag a parked flight along your preferred taxiways to a runway entry to plan its launch. X restores automatic taxiing. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. On approach, use 2 to go around before touchdown. It frees the gate and uses fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
@@ -407,7 +413,7 @@ document.addEventListener('click',e=>{if(e.target.closest('button'))beep()})
 const commands=['clear','hold','divert']
 for(const action of commands)$(action).onclick=()=>{
  const p=state?.planes.find(a=>a.id===selected)
- send(action==='clear'&&p?.state==='At gate'&&services[p.step]?'service':action)
+ send(action==='hold'&&p?.state==='Landing'?'wave':action==='clear'&&p?.state==='At gate'&&services[p.step]?'service':action)
 }
 document.addEventListener('keydown',e=>{
  if(!state||e.repeat||e.target.tagName==='INPUT')return
