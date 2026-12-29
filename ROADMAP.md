@@ -23,7 +23,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 
 ## Current foundation and gaps
 
-- The seed determines parcel contents and which approach faces downtown. A continuous coordinate field bends linked arterial roads, neighborhood streets and lots along a river. Bridges, parks, residential blocks, industrial yards and downtown towers share this layout. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
+- The seed determines parcel contents and which approach faces downtown. The zoning plan separates straight downtown blocks, an angled older neighborhood, quieter residential streets, an approach greenbelt, a freight district and curved waterfronts. Cargo develops the yard into a depot and dispatches trucks. The casino occupies a reserved parcel. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
 - Drag an airplane to sketch up to ten approach samples or choose a preset. A live, outlined cubic Bézier preview uses the same geometry as the aircraft. A stroke simplifier discards small hand movements and preserves turns. Departure strokes snap to one of two legal taxi routes. Inbound taxiing follows the seeded exit. There is no segment reservation, wind or collision model yet.
 - The first measured 1366×768 opening scene used 17 draws for three aircraft, the city, route preview and traffic. The 320 cars share one GPU draw and never enter room snapshots. This is a rendering workload, not 320 independently simulated aircraft. The browser check requires fewer than 30 opening draws. Real-device frame-time profiling remains open.
 - Add visible cursor actions for route editing, a ping and explicit transfer acknowledgement. Current cursors show position and selected flight.
@@ -39,10 +39,11 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Compiled both original briefs and replaced the island with the first seeded metro layout. Added route and gate choice, shared map cursors, ambient traffic, and two linked shifts. | Simulation tests cover both district orientations and both contracts. The solo simulation plays two full shifts under each contract. |
 | 2026-12-29 | Expanded the camera footprint, animated idle circuits, added drawn approaches, seeded turnoffs, street-following cars, compact desktop controls and three development previews. | Two-browser co-op passed. A scripted browser fixture exercised both gestures and the express vote. Sample opening view used 17 draws and 83,766 triangles. |
 | 2026-12-29 | Replaced Voronoi streets with curved districts and a river corridor. Added live Bézier correction, automatic final alignment and direction markers. | Seven tests passed, including tangent continuity and preview agreement. Browser gesture and room tests passed. An opening river layout measured 17 draws and roughly 119k triangles. |
+| 2026-12-29 | Added a seeded city plan, district-specific streets and lots, four bridges, a freight route and six river vessels. | All nine tests and the two-browser flight passed. Road circuits checked across 60 seeds. Rendered three seeds including Cargo and Casino changes in Chromium at 18 draw calls per view. |
 
 ## Verification and limits
 
-- Run `npm test` for gate capacity, turnaround, wake, fuel, ownership release, runway contention, room isolation and capacity.
+- Run `node districts.mjs` with the game running on port 5182 to capture seed and contract previews. Run `npm test` for gate capacity, turnaround, wake, fuel, ownership release, runway contention, room isolation and capacity.
 - Run `npm run build`, then `npm start`. Run `npm run e2e` in another terminal with Playwright Chromium and its Linux dependencies installed. The browser check defaults to low graphics and tests a room join, independent zoom, map pointing, handoff, route and gate selection, service and departure.
 - In this WSL environment Chromium needed `LD_LIBRARY_PATH=/tmp/browserlibs/usr/lib/x86_64-linux-gnu`. That temporary directory is machine-specific.
 - The browser test uses two browser contexts on one machine. Five real remote players, long sessions, network loss and actual laptop GPU performance remain unverified.
@@ -62,6 +63,8 @@ Work in priority order. Check an item only after verifying the stated outcome. T
 - [ ] Add a reconnect grace period. A brief network loss should preserve a solo airport and release abandoned assignments after expiry.
 - [ ] Configure a single HTTPS host with WebSocket upgrades at `/play`, room limits and cleanup. Verify invitations across two networks.
 - [ ] Run simultaneous parties of five and two. Confirm independent clocks, scores, votes, restarts and camera movement.
+
+- [ ] Evaluate affected parcels, homes and bridge access for expansion previews. Ambient traffic currently has no effect on aircraft or the score.
 
 ### 2 · Ground conflicts and recovery
 
