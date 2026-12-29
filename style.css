@@ -78,3 +78,17 @@ input{padding:.56em;min-width:0;width:100%;background:white}
 output{top:auto;bottom:0;background:white;font:12px monospace}
 #shift{font-size:.75em}
 .tag div{font-size:.86em}
+:root{font:900 clamp(11px,.88vw,15px) Nunito,sans-serif;--edge:1px solid #21394a;--lift:0 2px 6px #13233544}
+button,dialog,input,footer,#stats,#team,footer button,.tag div,#toast:not(:empty){border-radius:5px;box-shadow:var(--lift)}
+footer{font-size:.91em;border:1px solid #365065;padding:.65em}
+.brand{font:1.85em 'Lilita One';line-height:.94;transform:none}
+#team{top:5.8em}
+#stats{font-size:1.26em}
+.tag div{font:700 11px system-ui;padding:3px 5px;border-width:1px}
+.pin{font:700 11px system-ui;padding:3px 5px;box-shadow:var(--lift)}
+#sketch{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+dialog:has(.offers){width:min(740px,90vw)}
+.offers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.offers button{display:flex;flex-direction:column;justify-content:start;width:100%;background:#17334b;color:white;padding:1em}
+.offers small{font:500 14px/1.4 system-ui}
+.plan{width:100%;height:auto;background:#25475c}

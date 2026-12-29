@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen} from './scene.js'
-import {types,busy,services,fix,gates,district,detour} from './game.js'
+import {types,busy,services,fix,gates,district,detour,junction,exit,taxi,deals} from './game.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -47,6 +47,7 @@ function update(){
  $('count').textContent=crew.length+'/5'
  $('name').textContent=p?.id||'Tower'
  $('type').textContent=p?types[p.kind][0]+' · '+p.state:'Standing by'
+ if(p?.state==='At gate')$('type').textContent=p.short?'Inner junction':'West end · Drag to change'
  $('portrait').style.background=p?types[p.kind][1]:''
  const active=p&&['Inbound','Holding'].includes(p.state),launch=p?.state==='At gate'
  const job=launch&&services[p.step]
@@ -62,6 +63,7 @@ function update(){
  el.innerHTML='<div><em></em>'+a.id+'<small></small><span><b></b></span></div>'
  el.style.setProperty('--color',types[a.kind][1])
  el.onclick=()=>select(a.id)
+ el.onpointerdown=e=>beginRoute(e,a.id)
  $('flights').append(el);tags.set(a.id,el)
  }
  el.classList.toggle('selected',a.id===selected)
@@ -86,18 +88,48 @@ const stands=[-5,-1,3,7].map((x,i)=>pin('stand','Gate '+'ABCD'[i],()=>send('clea
 function updateMap(s,p,active){
  routes.forEach((el,i)=>{
  const side=i?1:-1
- const [,y,z]=fix(s.seed,side)
- el.world=[-11,z,y]
+ const [x,y,z]=fix(s.seed,side)
+ el.world=[x,z,y]
  el.hidden=!active
  el.disabled=s.deal==='casino'&&side===district(s.seed)
  el.textContent=(i?'South':'North')+(el.disabled?' ×':p&&detour(p,side)?' +'+detour(p,side)+'s':'')
- el.classList.toggle('chosen',p?.route===side)
+ el.classList.toggle('chosen',!p?.path&&p?.route===side)
  })
  stands.forEach((el,i)=>{
  const gate=gates(s)[i]
  el.hidden=!active||gate===undefined||s.planes.some(a=>a.gate===gate)
  el.world=[gate,-3.6,.4]
  })
+}
+const sketch=document.createElementNS('http://www.w3.org/2000/svg','svg')
+sketch.id='sketch';document.body.append(sketch)
+function stroke(points){
+ sketch.innerHTML='<polyline fill="none" stroke="#fff3a2" stroke-width="3" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'
+}
+let drawing=false
+function beginRoute(e,id){
+ const p=state.planes.find(a=>a.id===id)
+ if(!p||e.button!==0||!['At gate','Inbound','Holding'].includes(p.state))return
+ const el=e.currentTarget,points=[[e.clientX,e.clientY]]
+ el.setPointerCapture(e.pointerId)
+ el.onpointermove=ev=>{
+ const last=points.at(-1)
+ if(Math.hypot(ev.clientX-last[0],ev.clientY-last[1])<9)return
+ drawing=true;points.push([ev.clientX,ev.clientY]);stroke(points)
+ }
+ el.onlostpointercapture=()=>{
+ el.onpointermove=null;el.onlostpointercapture=null;drawing=false;sketch.replaceChildren()
+ if(points.length<2||panel)return
+ select(id)
+ const world=points.slice(1).map(a=>ground(...a))
+ if(p.state==='At gate'){
+ const [x]=world.at(-1)
+ send('taxi',id,x>(junction(state)-8)/2)
+ }else{
+ const path=world.filter((_,i)=>i%Math.ceil(world.length/10)===0).map(([x,z])=>[Math.max(-34,Math.min(34,x)),Math.max(-19,Math.min(19,z))])
+ send('draw',id,path)
+ }
+ }
 }
 function syncPointers(list){
  for(const [id,x,z,flight] of list){
@@ -129,12 +161,17 @@ function frame(t){
  if(!state)render([],null,t/1000,()=>{})
  if(state){
  const s=state
- $('toast').textContent=t<until?message:s.ttl>0?s.notice:s.wake>0?'Wake turbulence • '+Math.ceil(s.wake)+'s':busy(s)?'Runway busy • '+busy(s).id:s.phase==='ready'?'Choose North or South, then click a gate':s.time<=15&&s.shift===1?'Board in '+Math.ceil(s.time)+'s':''
+ $('toast').textContent=t<until?message:s.ttl>0?s.notice:s.wake>0?'Wake turbulence • '+Math.ceil(s.wake)+'s':busy(s)?'Runway busy • '+busy(s).id:s.phase==='ready'?'Drag a flight to draw or pick North / South · Click a gate to land':s.time<=15&&s.shift===1?'Board in '+Math.ceil(s.time)+'s':''
  render(s.planes,selected,t/1000,(p,x,y,r)=>{
  const el=tags.get(p.id)
  el.style.transform='translate('+x+'px,'+y+'px)'
  el.style.setProperty('--r',r+'px')
  },s)
+ if(!drawing){
+ const plane=s.planes.find(p=>p.id===selected)
+ if(plane?.state==='At gate')stroke(taxi(s,plane.gate,plane.short).map(([x,z])=>screen(x,z,.2)))
+ else sketch.replaceChildren()
+ }
  pins.forEach(placeOverlay);peers.forEach(placeOverlay)
  }
  requestAnimationFrame(frame)
@@ -188,6 +225,11 @@ function roster(){
  if(e.target.dataset.pass){send('pass',selected,Number(e.target.dataset.pass));closePanel()}
  }
 }
+function preview(deal){
+ const layout={...state,deal}
+ const x=junction(layout),r=exit(layout)
+ return '<svg viewBox="-12 -7 24 12" class="plan"><path stroke="#56768a" stroke-width="1.5" d="M-9 .65H9"/><path stroke="#aac5d1" fill="none" stroke-width=".38" d="M-8 .65L-8.45 -1.6H'+(r+1)+'L'+r+' .65"/><path stroke="'+(deal==='express'?'#ffc84d':'#aac5d1')+'" stroke-width=".45" d="M'+x+' .65L'+(x-.45)+' -1.6"/>'+gates(layout).map(g=>'<rect x="'+(g-1)+'" y="-4.5" width="2" height="2" fill="'+(g===7?'#ffc84d':'#82ceb7')+'"/>').join('')+(deal==='casino'?'<path stroke="#ff9276" stroke-width=".5" d="M-11 -1l2 2m-2 0l2 -2" transform="translate(0 '+district(state.seed)*3+')"/>':'')+'</svg>'
+}
 function modalUpdate(){
  const {phase,score,lives}=state
  if(panel==='crew')roster()
@@ -197,8 +239,9 @@ function modalUpdate(){
  show(phase,'<h2>Shift paused</h2><p>The whole crew is on break.</p><button id="resume">Resume</button>',false)
  $('resume').onclick=()=>send('pause')
  }else if(phase==='vote'){
- show(phase,'<h2>Shift 1 complete · '+score+' pts</h2><p>Choose the next development. Ties go to the casino.</p><button id="cargo">MegaCargo</button><p>Open gate D. Heavy jets pay 200 but leave six seconds of wake.</p><button id="casino">Downtown casino</button><p>Halve service times. The new tower closes the '+(district(state.seed)>0?'south':'north')+' approach.</p><strong id="votes"></strong>',false)
- for(const d of ['cargo','casino'])$(d).onclick=()=>send('vote',selected,d)
+ const offers={cargo:['Cargo pier','Gate D and 200-point heavies. Wake blocks light traffic for 6s.'],express:['Express junction','Draw to the new midfield spur for 5s launches. Arrivals every 10s.'],casino:['Casino tower','Service takes half as long. The '+(district(state.seed)>0?'south':'north')+' approach closes.']}
+ show(phase,'<h2>Shift 1 complete · '+score+' pts</h2><p>Choose the next development. Leftmost wins a tie.</p><div class="offers">'+deals.map(d=>'<button id="'+d+'">'+offers[d][0]+preview(d)+'<small>'+offers[d][1]+'</small></button>').join('')+'</div><strong id="votes"></strong>',false)
+ for(const d of deals)$(d).onclick=()=>send('vote',selected,d)
  }else if(phase==='over'){
  show(phase,'<h2>'+(lives>0?'Shift complete!':'Tower grounded!')+'</h2><h3>'+score+' points</h3><button id="reset">New shift</button>',false)
  $('reset').onclick=()=>send('reset')
@@ -207,7 +250,7 @@ function modalUpdate(){
  if(phase==='vote')$('votes').textContent=Math.ceil(state.voteTime)+'s · '+crew.map(c=>'P'+c.id+' · '+(c.vote||'deciding')).join('   ')
 }
 $('team').onclick=crewPanel
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Choose North or South to set your approach. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Drag a parked flight to the west runway end or inner junction to plan its launch. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
