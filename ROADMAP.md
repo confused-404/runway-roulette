@@ -1,23 +1,32 @@
 # Runway Roulette · Development ledger
 
+See [the complete design direction](DESIGN.md) for the two original briefs, including the longer-term event and animation library.
+
 Last updated 2026-12-29 · Playable local prototype · Public hosting pending
 
 ## Game direction
 
-An online party game for 1–5 friends per room on laptops and desktops. Each group runs a separate airport. Everyone sees the same isometric island through their own browser and controls their own camera. Solo play uses the same rules. Keep every job accessible to everyone. Difficulty should come from shared equipment, traffic and decisions players made together.
+An online party game for 1–5 friends per room on laptops and desktops. Each group runs a separate airport. Everyone sees the same mostly overhead metropolitan airport through their own browser and controls their own camera. Solo play uses the same rules. Keep every job accessible to everyone. Difficulty should come from shared equipment, traffic and decisions players made together.
 
 ## Current build
 
 | Area | Playable now | Remaining work |
 | --- | --- | --- |
 | Rooms | Create a room, join by code or link, see the crew, pass a flight and leave. The server assigns unique six-character codes and caps each room at five. | Public hosting, reconnect grace period and better handling of expired invites |
-| Simulation | Server runs each airport independently at 10 ticks per second. A first command starts a four-minute shift. Pause, lives, score and restart are shared. | Tune demand for solo and larger crews. Resolve stale selections after flights leave. |
-| Airport | One runway, three gates, up to five active aircraft, a control tower, terminal, approach markers and animated scenery | Taxiway occupancy, runway direction switches and ground conflict detection |
-| Approach | Select a plane or tag, hold to conserve fuel at higher altitude, land or divert. Aircraft have different fuel and landing times. Heavy traffic leaves a six-second wake. | Draw routes, enforce separation and add go-arounds |
-| Ramp | A parked plane needs Bags, Fuel and Tug in order. Each job takes three seconds and uses one shared vehicle of its type. Any teammate can dispatch the next job. | Vehicles follow visual paths only. Add service crossings, drag assignments, de-icing and debris recovery. |
-| Board | One vote after 60 seconds. All votes or a 15-second deadline ends the meeting. MegaCargo introduces heavy jets. Budget pays 300 and adds low-fuel traffic. Ties favor Budget. | More trade-offs that physically change the airport, plus a summary of the winning vote |
-| Controls | Mouse selection, independent wheel zoom, drag pan, double-click reset, arrow-key selection, 1/2/3 actions, shared Space pause, help and sound toggle | More visible camera hints, remapping, motion and contrast options |
-| Rendering | WebGL 2, desktop layout, optional low graphics mode and frame-rate-aware aircraft smoothing | Profile sustained frame rate on real laptops and review the production bundle warning |
+| Simulation | Server runs each airport independently at 10 ticks per second. Two two-minute shifts share aircraft, equipment, score and lives. Planning an approach does not start the clock. Pause, lives, score and restart are shared. | Tune demand for solo and larger crews. Resolve stale selections after flights leave. |
+| Airport | Seeded city blocks and skyline, one runway, three or four gates, five active aircraft at most, dynamic urban traffic and a tower | Taxiway occupancy, runway direction switches and ground conflict detection |
+| Approach | Select North or South, preview the approach, click a gate to reserve it, hold to conserve fuel at higher altitude, land or divert. Aircraft have different fuel and landing times. Heavy traffic leaves a six-second wake. | Draw routes, enforce separation and add go-arounds |
+| Ramp | A parked plane needs Bags, Fuel and Tug in order. Each job uses one shared resource of its type for three seconds, or 1.5 after the casino deal. Any teammate can dispatch the next job. | **Progress bars are temporary.** Replace them with animated baggage trains, workers tossing suitcases, hose connections, spray, tugs and pushback. Add drag assignments, service crossings and debris recovery. |
+| Board | After the first shift, play freezes until everyone votes or 15 seconds elapse. Cargo adds gate D and heavy traffic. Casino closes the downtown route and halves service time. Ties favor Casino. | More trade-offs that physically change the airport, plus a summary of the winning vote |
+| Controls | Visible world-space teammate pointers with selected callsigns, mouse selection, independent wheel zoom, drag pan, double-click reset, arrow-key selection, 1/2/3 actions, shared Space pause, help and sound toggle | More visible camera hints, remapping, motion and contrast options |
+| Rendering | WebGL 2, instanced city blocks, 320 shader-animated cars, cached aircraft models, soft altitude shadows, optional low graphics and a draw counter | Profile sustained frame rate on real laptops and review the production bundle warning |
+
+## Current foundation and gaps
+
+- The seed determines parcel contents and which approach faces downtown. The runway and street grid still use fixed templates. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
+- Routing starts with two fixes and direct gate assignment. Taxi movements follow predefined lanes. Launch waits for inbound taxi traffic. There is no drawn path, per-segment reservation, wind or collision model yet.
+- The first measured 1366×768 opening scene used 17 draws for three aircraft, the city, route preview and traffic. The 320 cars share one GPU draw and never enter room snapshots. This is a rendering workload, not 320 independently simulated aircraft. The browser check requires fewer than 30 opening draws. Real-device frame-time profiling remains open.
+- Add visible cursor actions for route editing, a ping and explicit transfer acknowledgement. Current cursors show position and selected flight.
 
 ## Session ledger
 
@@ -27,11 +36,12 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Targeted desktop and laptop screens. Added keyboard selection, low graphics mode and independent camera controls. | Chromium co-op checks at 1366×768 and 1920×1080. |
 | 2026-12-29 | Added shared baggage, fuel and pushback vehicles, service progress, departure checks and a timed board vote. | Simulation checks cover equipment contention. Two browsers alternated service steps and launched a flight. |
 | 2026-12-29 | Added the room lobby, server-generated codes, invalid-room handling, a leave action and isolation checks. | Server checks cover two concurrent airports, five-player capacity, a rejected sixth player and invalid codes. |
+| 2026-12-29 | Compiled both original briefs and replaced the island with the first seeded metro layout. Added route and gate choice, shared map cursors, ambient traffic, and two linked shifts. | Simulation tests cover both district orientations and both contracts. The solo simulation plays two full shifts under each contract. |
 
 ## Verification and limits
 
 - Run `npm test` for gate capacity, turnaround, wake, fuel, ownership release, runway contention, room isolation and capacity.
-- Run `npm run build`, then `npm start`. Run `npm run e2e` in another terminal with Playwright Chromium and its Linux dependencies installed. The browser check defaults to low graphics.
+- Run `npm run build`, then `npm start`. Run `npm run e2e` in another terminal with Playwright Chromium and its Linux dependencies installed. The browser check defaults to low graphics and tests a room join, independent zoom, map pointing, handoff, route and gate selection, service and departure.
 - In this WSL environment Chromium needed `LD_LIBRARY_PATH=/tmp/browserlibs/usr/lib/x86_64-linux-gnu`. That temporary directory is machine-specific.
 - The browser test uses two browser contexts on one machine. Five real remote players, long sessions, network loss and actual laptop GPU performance remain unverified.
 - Rooms live in memory on one server. The last disconnect deletes the room. Anyone with a valid code can join an available slot. A localhost invite only works on the host computer.
@@ -41,9 +51,12 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 
 Work in priority order. Check an item only after verifying the stated outcome. These are proposed milestones, with no release dates assigned.
 
-### 1 · Online playtest
+### 1 · Map foundation and online playtest
 
-- [ ] Test vote deadlines, ties, disconnects during voting, restart and a complete solo shift.
+- [ ] Profile frame-time percentiles and memory over several restarts at 1366×768 and 1920×1080. Stress moving service actors separately from ambient cars.
+- [ ] Generate airport layout variants and test reachability, building clearance, gate access and viable departure routes after each expansion.
+
+- [ ] Test vote deadlines, ties, disconnects during voting, restart and verify the recap with multiple humans.
 - [ ] Add a reconnect grace period. A brief network loss should preserve a solo airport and release abandoned assignments after expiry.
 - [ ] Configure a single HTTPS host with WebSocket upgrades at `/play`, room limits and cleanup. Verify invitations across two networks.
 - [ ] Run simultaneous parties of five and two. Confirm independent clocks, scores, votes, restarts and camera movement.
