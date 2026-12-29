@@ -1,18 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fresh,tick,command} from './game.js'
+import {fresh,tick,command,startNextShift,gates,district} from './game.js'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import WebSocket from 'ws'
 
+test('a completed shift opens the board and changes the same airport',()=>{
+ for(const seed of [0,1])for(const deal of ['casino','cargo']){
+ const s=fresh(seed),p=s.planes[0]
+ assert.equal(command(s,p.id,'route',1,-district(seed)),undefined)
+ assert.equal(s.phase,'ready')
+ assert.equal(command(s,p.id,'clear',1,3),undefined)
+ assert.equal(p.gate,3)
+ s.time=.1;tick(s,.1)
+ assert.equal(s.phase,'vote')
+ tick(s,15);assert.equal(s.voteTime,0)
+ startNextShift(s,[deal])
+ assert.equal(s.shift,2);assert.equal(p.gate,3)
+ assert.equal(gates(s).length,deal==='cargo'?4:3)
+ if(deal==='casino')assert.match(command(s,s.planes[1].id,'route',1,district(seed)),/closed/)
+ s.time=.1;tick(s,.1);assert.equal(s.phase,'over')
+ }
+})
 test('three gates fill and departures release capacity',()=>{
  const s=fresh()
  const run=n=>{for(let i=0;i<n*10;i++)tick(s,.1)}
  run(5)
- assert.equal(s.time,240)
+ assert.equal(s.time,120)
  for(const p of s.planes.slice()){
  assert.equal(command(s,p.id,'clear',1),undefined)
- run(15)
+ run(17)
  assert.equal(p.state,'At gate')
  }
  assert.equal(s.score,300)
@@ -24,9 +41,6 @@ test('three gates fill and departures release capacity',()=>{
  run(3.1)
  }
  command(s,s.planes[0].id,'clear',1)
- run(6)
- assert.equal(s.phase,'vote')
- s.deal='cargo';s.phase='live'
  run(9)
  assert.equal(s.score,375)
  assert.equal(command(s,s.planes[2].id,'clear',1),undefined)
@@ -36,7 +50,7 @@ test('heavy wake blocks light traffic and fuel exhaustion costs a life',()=>{
  s.planes[0].kind=4
  s.planes[2].fuel=1
  command(s,s.planes[0].id,'clear',1)
- for(let i=0;i<120;i++)tick(s,.1)
+ for(let i=0;i<135;i++)tick(s,.1)
  assert.equal(s.lives,2)
  assert.equal(s.score,200)
  assert.match(command(s,s.planes[1].id,'clear',1),/wake/)

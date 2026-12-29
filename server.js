@@ -2,7 +2,7 @@ import {createServer} from 'node:http'
 import {randomInt} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {WebSocketServer} from 'ws'
-import {fresh,tick,command} from './game.js'
+import {fresh,tick,command,startNextShift} from './game.js'
 const vite=process.argv[2]==='production'?null:await import('vite').then(v=>v.createServer({server:{middlewareMode:true,hmr:false},appType:'spa'}))
 const server=createServer(vite?.middlewares||async function serve(req,res){
  const path=req.url.split('?')[0]
@@ -18,9 +18,7 @@ function send(c,data){if(c.readyState===1)c.send(JSON.stringify(data))}
 function resolveVote(r){
  if(r.game.phase!=='vote'||(r.game.voteTime>0&&!r.players.every(c=>c.vote)))return
  const votes=r.players.map(c=>c.vote).filter(Boolean)
- r.game.deal=votes.filter(v=>v==='cargo').length>votes.length/2?'cargo':'budget'
- if(r.game.deal==='budget'){r.game.score+=300;r.game.next=0}
- r.game.phase='live'
+ startNextShift(r.game,votes)
 }
 function broadcast(r){
  const data={game:r.game,crew:r.players.map(({id,selected,vote})=>({id,selected,vote}))}
@@ -33,7 +31,7 @@ new WebSocketServer({server,path:'/play',maxPayload:1024}).on('connection',(c,re
  do{code=Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code))
  }else if(!rooms.has(code))return c.close(4004)
  if(!/^[A-Z0-9]{6}$/.test(code))return c.close(4000)
- const r=rooms.get(code)||{players:[],game:fresh()}
+ const r=rooms.get(code)||{players:[],game:fresh(randomInt(1000000))}
  if(r.players.length>=5)return c.close(4001)
  rooms.set(code,r)
  c.selected=r.game.planes[0]?.id; c.id=[1,2,3,4,5].find(i=>!r.players.some(a=>a.id===i))
@@ -43,15 +41,20 @@ new WebSocketServer({server,path:'/play',maxPayload:1024}).on('connection',(c,re
  try{msg=JSON.parse(raw)}catch{return}
  if(!msg||typeof msg!=='object')return
  const {action,id,to}=msg,s=r.game,p=s.planes.find(a=>a.id===id)
+ if(action==='cursor'){
+ if(!Array.isArray(to)||to.length!==2||!to.every(v=>Number.isFinite(v)&&Math.abs(v)<150))return
+ c.cursor=to
+ return
+ }
  if(action==='select'&&p)c.selected=id
- else if(action==='vote'&&s.phase==='vote'&&['budget','cargo'].includes(to)){c.vote=to;resolveVote(r)}
- else if(action==='reset'&&s.phase==='over'){r.game=fresh();for(const a of r.players)a.vote=null}
+ else if(action==='vote'&&s.phase==='vote'&&['casino','cargo'].includes(to)){c.vote=to;resolveVote(r)}
+ else if(action==='reset'&&s.phase==='over'){r.game=fresh(randomInt(1000000));for(const a of r.players)a.vote=null}
  else if(action==='pause'&&['live','paused'].includes(s.phase))s.phase=s.phase==='live'?'paused':'live'
  else if(action==='pass'&&p&&(!p.owner||p.owner===c.id)){
  const other=r.players.find(a=>a.id===to)
  if(other){p.owner=to;other.selected=id;send(other,{focus:id})}
  }else{
- const error=command(s,id,action,c.id)
+ const error=command(s,id,action,c.id,to)
  if(error)send(c,{error})
  }
  broadcast(r)
@@ -64,6 +67,11 @@ new WebSocketServer({server,path:'/play',maxPayload:1024}).on('connection',(c,re
  })
 })
 setInterval(()=>{for(const r of rooms.values()){
+ const pointers=r.players.filter(c=>c.cursor).map(c=>[c.id,...c.cursor,c.selected])
+ if(pointers.length){
+ const packet=JSON.stringify({pointers})
+ for(const c of r.players)if(c.readyState===1&&c.bufferedAmount<65536)c.send(packet)
+ }
  tick(r.game,.1)
  resolveVote(r)
  if(['live','vote'].includes(r.game.phase)||r.last!==r.game.phase)broadcast(r)

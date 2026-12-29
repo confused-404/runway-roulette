@@ -1,38 +1,54 @@
 export const types=[
  ['Jet','#2986ff',62,8],['Commuter','#ff5245',78,10],['Budget','#ffb71c',44,8],['Student','#a663ef',84,13],['Heavy','#10bbaa',75,11]
 ]
-const slots=[[-15,3.6,-.7],[13,2.6,4.1],[3.9,2.7,11.6],[-11,2.3,-6],[-5,2,10]]
+export const gates=s=>s.deal==='cargo'?[-5,-1,3,7]:[-5,-1,3]
+export const district=seed=>seed%2?1:-1
+export const fix=(seed,side)=>[-11,2.2,side*(side===district(seed)?6:4)]
+const slots=[[-14,3,1],[13,3,-2],[7,3,6],[-6,3,6],[12,3,5]]
+export function startNextShift(s,votes){
+ if(s.phase!=='vote')return
+ s.deal=votes.filter(v=>v==='cargo').length>votes.length/2?'cargo':'casino'
+ s.phase='live';s.shift=2;s.time=120;s.next=0
+ s.notice=s.deal==='cargo'?'MegaCargo • Gate D open':'Casino • Express service, restricted approach'
+ s.ttl=6
+ if(s.deal==='casino')for(const p of s.planes)if(['Inbound','Holding'].includes(p.state))p.route=-district(s.seed)
+}
 function spawn(s){
  const slot=slots.findIndex((_,i)=>!s.planes.some(p=>p.slot===i))
  if(slot<0)return
- const n=s.count++,kind=n<3?n:s.deal==='cargo'&&n%3===0?4:s.deal==="budget"&&n%2===0?2:(n+Math.floor(n/4))%4
- s.planes.push({id:['SK','FL','BJ','ST','MC'][kind]+(101+n*17),slot,kind,state:'Inbound',fuel:types[kind][2],age:0,owner:0})
+ const n=s.count++,kind=n<3?n:s.deal==='cargo'&&n%3===0?4:(n+Math.floor(n/4))%4
+ s.planes.push({id:['SK','FL','BJ','ST','MC'][kind]+(101+n*17),slot,kind,seed:s.seed,route:s.deal==='casino'?-district(s.seed):slot%2? -1:1,state:'Inbound',fuel:types[kind][2],age:0,owner:0})
 }
-export function fresh(){
- const s={time:240,score:0,lives:3,planes:[],count:0,next:18,wake:0,deal:'',phase:'ready',notice:'',ttl:0}
+export function fresh(seed=1){
+ const s={seed,shift:1,time:120,score:0,lives:3,planes:[],count:0,next:18,wake:0,deal:'',phase:'ready',notice:'',ttl:0}
  for(let i=0;i<3;i++)spawn(s)
  return s
 }
 export const services=['Bags','Fuel','Tug']
 export function busy(s){return s.planes.find(p=>['Landing','Departing'].includes(p.state))}
-export function command(s,id,action,who){
+export function command(s,id,action,who,to){
  const p=s.planes.find(p=>p.id===id)
  if(!p||!['ready','live'].includes(s.phase))return
  if(p.owner&&p.owner!==who)return 'Another controller has this flight'
  const active=['Inbound','Holding'].includes(p.state)
+ if(action==='route'&&active){
+ if(![-1,1].includes(to)||s.deal==='casino'&&to===district(s.seed))return 'Approach closed'
+ p.route=to
+ return
+ }
  if(action==='service'&&p.state==='At gate'){
  if(p.remaining||p.step>=services.length)return 'Already assigned'
  if(s.planes.some(a=>a.remaining&&a.step===p.step))return services[p.step]+' crew busy'
- p.remaining=3
+ p.remaining=p.duration=s.deal==='casino'?1.5:3
  }else if(action==='clear'){
  if(p.state==='At gate'&&p.step<services.length)return 'Finish ground service first'
  if(!active&&p.state!=='At gate')return 'Already cleared'
  if(busy(s))return 'Runway occupied'
  if(s.wake>0&&p.kind!==4)return 'Wait for the wake to clear'
  if(active){
- const gate=[-3,1,5].find(x=>!s.planes.some(a=>a.gate===x))
- if(gate===undefined)return 'Gates full! Launch a departure'
- p.gate=gate;p.start=position(p);p.state='Landing'
+ const gate=gates(s).find(x=>(to===undefined||to===x)&&!s.planes.some(a=>a.gate===x))
+ if(gate===undefined)return to===undefined?'Gates full! Launch a departure':'Gate unavailable'
+ p.gate=gate;p.duration=types[p.kind][3]+(p.route===district(s.seed)?2:0);p.start=position(p);p.state='Landing'
  }else p.state='Departing'
  p.age=0
  }else if(action==='hold'&&active){
@@ -50,8 +66,7 @@ export function tick(s,dt){
  if(s.phase==='vote'){s.voteTime=Math.max(0,s.voteTime-dt);return}
  if(s.phase!=='live')return
  s.time=Math.max(0,s.time-dt);s.ttl-=dt;s.wake=Math.max(0,s.wake-dt)
- if(!s.deal&&s.time<=180){s.phase='vote';s.voteTime=15;return}
- if((s.next-=dt)<=0&&s.planes.length<5){spawn(s);s.next=s.time<120?11:16}
+ if((s.next-=dt)<=0&&s.planes.length<5){spawn(s);s.next=s.shift===2?12:16}
  s.planes=s.planes.filter(p=>{
  p.age+=dt
  if(p.remaining){
@@ -63,30 +78,33 @@ export function tick(s,dt){
  if(p.fuel<=0){s.lives--;s.notice=p.id+' out of fuel!';s.ttl=3;return false}
  }
  if(p.state==='Diverting'&&p.age>=3)return false
- if(p.state==='Landing'&&p.age>=types[p.kind][3]){
+ if(p.state==='Landing'&&p.age>=p.duration){
  p.state='Taxiing';p.age=0;award(s,p,p.kind===4?200:100)
  if(p.kind===4)s.wake=6
  }else if(p.state==='Taxiing'&&p.age>4){p.state='At gate';p.age=0;p.step=0}
  else if(p.state==='Departing'&&p.age>=8){award(s,p,75);if(p.kind===4)s.wake=6;return false}
  return true
  })
- if(s.time<=0||s.lives<=0)s.phase='over'
+ if(s.lives<=0||s.time<=0&&s.shift===2)s.phase='over'
+ else if(s.time<=0){s.phase='vote';s.voteTime=15}
 }
-export function approach([x,y,z],t){
- const u=1-t
- return [u*u*u*x+3*u*u*t*(x>0?x-3:x-1)+3*u*t*t*(-14)-8*t*t*t,u*y+.38*t,u*u*z+(.65)*(1-u*u)]
+const line=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k)
+export function approach(p,t){
+ const start=p.start||position(p),via=fix(p.seed,p.route)
+ if(t<.55)return line(start,via,t/.55)
+ const f=(t-.55)/.45,u=1-f
+ return [u*u*via[0]-24*u*f-8*f*f,.38+1.82*u,.65+(via[2]-.65)*u*u]
 }
 export function position(p){
- const t=p.age, gate=p.gate
- const line=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k)
+ const t=p.age,g=p.gate
  if(p.state==='Landing'){
- const f=t/types[p.kind][3]
- return f<.6?approach(p.start,f/.6):line([-8,.38,.65],[7,.38,.65],(f-.6)/.4)
+ const f=t/p.duration
+ return f<.62?approach(p,f/.62):line([-8,.38,.65],[8,.38,.65],(f-.62)/.38)
  }
- if(p.state==='Taxiing')return t<1.5?line([7,.38,.65],[7,.38,-2.6],t/1.5):line([7,.38,-2.6],[gate,.38,-2.6],(t-1.5)/2.5)
- if(p.state==='At gate')return [gate,.38,-2.6]
- if(p.state==='Departing')return t<2?line([gate,.38,-2.6],[-6,.38,-2.6],t/2):t<3?line([-6,.38,-2.6],[-6,.38,.65],t-2):[-6+(t-3)*4.6,.38+Math.max(0,t-5)**2*.55,.65]
+ if(p.state==='Taxiing')return t<1?line([8,.38,.65],[8,.38,-1.6],t):t<3?line([8,.38,-1.6],[g,.38,-1.6],(t-1)/2):line([g,.38,-1.6],[g,.38,-3.6],Math.min(1,t-3))
+ if(p.state==='At gate')return [g,.38,-3.6]
+ if(p.state==='Departing')return t<1?line([g,.38,-3.6],[g,.38,-1.6],t):t<3?line([g,.38,-1.6],[-8,.38,-1.6],(t-1)/2):t<4?line([-8,.38,-1.6],[-8,.38,.65],t-3):[-8+(t-4)*6,.38+Math.max(0,t-6)**2, .65]
  if(p.state==='Diverting')return line(p.start,[Math.sign(p.start[0])*24,6,13],t/3)
- const [x,y,z]=slots[p.slot],a=t*(p.state==='Holding'?.65:.19)
- return [x+Math.sin(a)*1.15,y+(p.state==='Holding'?.8:0),z+1.1*(Math.cos(a)-1)]
+ const [x,y,z]=slots[p.slot],a=t*(p.state==='Holding'?.65:.32)
+ return [x+Math.sin(a)*1.65,y+(p.state==='Holding'?.8:0),z+1.1*Math.cos(a)]
 }
