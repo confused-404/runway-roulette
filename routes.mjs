@@ -24,7 +24,9 @@ try{
  const b=await page.locator('.selected div').boundingBox()
  await page.mouse.move(b.x+b.width/2,b.y+b.height/2)
  await page.mouse.down()
+ if(y===220)await page.mouse.move(420,265,{steps:4})
  await page.mouse.move(x,y,{steps:6})
+ if(y===220)assert.match(await page.locator('#sketch .line').getAttribute('d'),/ C/)
  await page.mouse.up()
  }
  await page.waitForSelector('.selected')

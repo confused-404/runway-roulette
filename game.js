@@ -1,4 +1,4 @@
-import {CatmullRomCurve3,Vector3} from 'three'
+import {CurvePath,CubicBezierCurve3,Vector3} from 'three'
 export const deals=['casino','cargo','express']
 export const junction=s=>s.deal==='express'?-2:-4-(s.seed%4)*.7
 export const exit=s=>4+(s.seed%3)
@@ -117,18 +117,56 @@ export function tick(s,dt){
  else if(s.time<=0){s.phase='vote';s.voteTime=15}
 }
 const line=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k)
+// Keep significant turns, independent of the frequency of pointer events.
+export function simplify(samples,tolerance=.85){
+ const indices=[0,samples.length-1]
+ while(indices.length<11){
+ let best=tolerance,insert,index
+ for(let j=1;j<indices.length;j++){
+ const [x,z]=samples[indices[j-1]],end=samples[indices[j]]
+ const dx=end[0]-x,dz=end[1]-z
+ for(let i=indices[j-1]+1;i<indices[j];i++){
+ const [u,v]=samples[i],t=Math.max(0,Math.min(1,((u-x)*dx+(v-z)*dz)/(dx*dx+dz*dz||1)))
+ const d=Math.hypot(u-x-t*dx,v-z-t*dz)
+ if(d>best){best=d;insert=j;index=i}
+ }
+ }
+ if(!insert)break
+ indices.splice(insert,0,index)
+ }
+ return indices.slice(1).map(i=>samples[i])
+}
 const cache=new WeakMap()
-function curve(p){
- if(cache.has(p))return cache.get(p)
- const start=p.start||position(p)
- const a=(p.entryAge??p.age)*.47+p.slot
- const points=p.path?.map(([x,z])=>[x,3.6,z])||[fix(p.seed,p.route)]
- const c=new CatmullRomCurve3([start,[start[0]+3*Math.cos(a),start[1],start[2]-3*Math.sin(a)],...points,[-20,2.6,p.route*3+.65],[-18,2,.65],[-14,1.35,.65],[-8,.38,.65]].map(v=>new Vector3(...v)))
- c.arcLengthDivisions=64
- cache.set(p,c)
+export function curve(p){
+ if(p.start&&cache.has(p))return cache.get(p)
+ const start=p.start||position(p),a=(p.entryAge??p.age)*.47+p.slot
+ const nodes=[new Vector3(...start)]
+ const via=p.path?.map(([x,z])=>[x,3.6,z])||[fix(p.seed,p.route)]
+ const join=new Vector3(-18,2,.65)
+ for(const v of via){
+ const q=new Vector3(...v)
+ if(q.distanceTo(nodes.at(-1))>1.6&&q.distanceTo(join)>2)nodes.push(q)
+ }
+ // Avoid a hairpin when a stroke ends on the runway itself.
+ if(nodes.length>1&&nodes.at(-1).x>-18&&Math.abs(nodes.at(-1).z-.65)<3)nodes.pop()
+ if(nodes.at(-1).x>-17||nodes.length===1)nodes.push(new Vector3(-23,2.9,p.route*5+.65))
+ nodes.push(join,new Vector3(-8,.38,.65))
+ const tangents=nodes.map((q,i)=>{
+ if(!i)return new Vector3(6.2*Math.cos(a),0,-4.7*Math.sin(a)).normalize()
+ if(i>=nodes.length-2)return new Vector3(1,-.162,0).normalize()
+ return nodes[i+1].clone().sub(nodes[i-1]).normalize()
+ })
+ const c=new CurvePath()
+ for(let i=1;i<nodes.length;i++){
+ const u=nodes[i-1],v=nodes[i],h=Math.min(7,u.distanceTo(v)*.39)
+ const seg=new CubicBezierCurve3(u,u.clone().addScaledVector(tangents[i-1],h),v.clone().addScaledVector(tangents[i],-h),v)
+ seg.arcLengthDivisions=36
+ c.add(seg)
+ }
+ if(p.start)cache.set(p,c)
  return c
 }
-export function approach(p,t){return curve(p).getPointAt(t).toArray()}
+export function approach(p,t){return curve(p).getPoint(Math.max(0,Math.min(1,t))).toArray()}
 export function position(p){
  const t=p.age,g=p.gate
  if(p.state==='Landing'){

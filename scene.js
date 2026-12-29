@@ -64,7 +64,7 @@ export function ground(x,y){
  point.set(x/innerWidth*2-1,1-y/innerHeight*2,0).unproject(camera)
  return [point.x,point.z-point.y*.3]
 }
-import {types,position,approach} from './game.js'
+import {types,position} from './game.js'
 function airplane(color){
  const g=new T.Group()
  ball(g,white,0,0,0,1.39,.46,.45,2)
@@ -88,9 +88,6 @@ function airplane(color){
 const models=new Map()
 const fleet=new Map()
 
-const guide=new T.InstancedMesh(new T.SphereGeometry(.09,6,4),new T.MeshBasicMaterial({color:0xffef89,depthTest:false}),48)
-guide.frustumCulled=false;guide.renderOrder=5;scene.add(guide)
-const shiftMatrix=new T.Matrix4()
 const ring=mesh(scene,new T.RingGeometry(1.84,1.935,80),new T.MeshBasicMaterial({color:0xffe548,side:T.DoubleSide}),0,0,0)
 ring.rotation.x=-pi/2;ring.castShadow=false
 const canvas=renderer.domElement
@@ -138,7 +135,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  scene.remove(g);fleet.delete(id)
  }
  ring.visible=false
- let dots=0
+
  for(const p of planes){
  const target=position(p),air=['Holding','Inbound'].includes(p.state)
  let g=fleet.get(p.id)
@@ -169,15 +166,12 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  sh.scale.set(3*size,2.5*size,1)
  if(p.id===selected){
  ring.visible=true;ring.position.copy(g.position);ring.position.y-=.32;ring.scale.setScalar(size)
- if(air){
- dots=48
- for(let i=0;i<dots;i++)guide.setMatrixAt(i,shiftMatrix.makeTranslation(...approach(p,(i+now*2%1)/dots)))
- }
+
  }
  const v=g.position.clone().project(camera)
  label(p,(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,size*.8*zoom*innerWidth/(camera.right*2))
  }
- guide.count=dots;guide.instanceMatrix.needsUpdate=true
+
  renderer.render(scene,camera)
  if(metrics&&now-lastReport>.5){
  lastReport=now

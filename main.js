@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen} from './scene.js'
-import {types,busy,services,fix,gates,district,detour,junction,exit,taxi,deals} from './game.js'
+import {types,busy,services,fix,gates,district,detour,curve,simplify,junction,exit,taxi,deals} from './game.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -103,32 +103,52 @@ function updateMap(s,p,active){
 }
 const sketch=document.createElementNS('http://www.w3.org/2000/svg','svg')
 sketch.id='sketch';document.body.append(sketch)
-function stroke(points){
- sketch.innerHTML='<polyline fill="none" stroke="#fff3a2" stroke-width="3" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'
+sketch.innerHTML='<path class="outline"/><path class="line"/><path class="flow"/>'
+$('flights').before(sketch)
+function showRoute(d=''){
+ if(sketch.firstChild.getAttribute('d')===d)return
+ for(const path of sketch.children)path.setAttribute('d',d)
+}
+const project=v=>screen(v.x,v.z,v.y).map(n=>n.toFixed(1)).join(' ')
+function showFlight(p){
+ const segments=curve(p).curves
+ let d='M'+project(segments[0].v0)
+ for(const {v1,v2,v3} of segments)d+=' C'+[v1,v2,v3].map(project).join(' ')
+ showRoute(d)
+}
+function showTaxi(p,short){
+ showRoute('M'+taxi(state,p.gate,short).map(([x,z])=>screen(x,z,.2).join(' ')).join(' L'))
 }
 let drawing=false
 function beginRoute(e,id){
  const p=state.planes.find(a=>a.id===id)
  if(!p||e.button!==0||!['At gate','Inbound','Holding'].includes(p.state))return
  const el=e.currentTarget,points=[[e.clientX,e.clientY]]
+ let plan
  el.setPointerCapture(e.pointerId)
  el.onpointermove=ev=>{
  const last=points.at(-1)
- if(Math.hypot(ev.clientX-last[0],ev.clientY-last[1])<9)return
- drawing=true;points.push([ev.clientX,ev.clientY]);stroke(points)
- }
- el.onlostpointercapture=()=>{
- el.onpointermove=null;el.onlostpointercapture=null;drawing=false;sketch.replaceChildren()
- if(points.length<2||panel)return
- select(id)
- const world=points.slice(1).map(a=>ground(...a))
+ if(Math.hypot(ev.clientX-last[0],ev.clientY-last[1])<(drawing?3:7))return
+ drawing=true;points.push([ev.clientX,ev.clientY])
+ const current=state.planes.find(a=>a.id===id)
+ if(!current)return
  if(p.state==='At gate'){
- const [x]=world.at(-1)
- send('taxi',id,x>(junction(state)-8)/2)
+ plan=ground(ev.clientX,ev.clientY)[0]>(junction(state)-8)/2
+ showTaxi(current,plan)
  }else{
- const path=world.filter((_,i)=>i%Math.ceil(world.length/10)===0).map(([x,z])=>[Math.max(-34,Math.min(34,x)),Math.max(-19,Math.min(19,z))])
- send('draw',id,path)
+ plan=simplify(points,15).map(a=>{
+ const [x,z]=ground(...a)
+ return [Math.max(-34,Math.min(34,x)),Math.max(-19,Math.min(19,z+1.08))]
+ })
+ showFlight({...current,path:plan,route:plan.at(-1)[1]<0?-1:1})
  }
+ }
+ el.onpointercancel=()=>{plan=undefined}
+ el.onlostpointercapture=()=>{
+ el.onpointermove=null;el.onlostpointercapture=null;drawing=false
+ if(plan===undefined||panel)return
+ select(id)
+ send(p.state==='At gate'?'taxi':'draw',id,plan)
  }
 }
 function syncPointers(list){
@@ -169,8 +189,9 @@ function frame(t){
  },s)
  if(!drawing){
  const plane=s.planes.find(p=>p.id===selected)
- if(plane?.state==='At gate')stroke(taxi(s,plane.gate,plane.short).map(([x,z])=>screen(x,z,.2)))
- else sketch.replaceChildren()
+ if(plane?.state==='At gate')showTaxi(plane,plane.short)
+ else if(plane&&['Inbound','Holding','Landing'].includes(plane.state))showFlight(plane)
+ else showRoute()
  }
  pins.forEach(placeOverlay);peers.forEach(placeOverlay)
  }

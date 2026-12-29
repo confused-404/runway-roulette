@@ -92,3 +92,9 @@ dialog:has(.offers){width:min(740px,90vw)}
 .offers button{display:flex;flex-direction:column;justify-content:start;width:100%;background:#17334b;color:white;padding:1em}
 .offers small{font:500 14px/1.4 system-ui}
 .plan{width:100%;height:auto;background:#25475c}
+#sketch path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#sketch .outline{stroke:#082339;stroke-width:7}
+#sketch .line{stroke:#48fff1;stroke-width:3.8}
+#sketch .flow{stroke:white;stroke-width:2.4;stroke-dasharray:7 31;animation:travel 1.2s linear infinite}
+@keyframes travel{to{stroke-dashoffset:-38}}
+@media(prefers-reduced-motion:reduce){#sketch .flow{animation:none}}
