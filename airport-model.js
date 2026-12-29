@@ -90,7 +90,15 @@ export function drawAirport(master, box) {
         box(sx + 0.29, 0.751, start, 0.25, 0.064, 0.17, cream)
       }
     }
-    const accent = cargo ? 0xf89535 : remote ? 0xa679d3 : t.id === 'T3' ? 0x1b9c96 : 0x298ab3
+    const accent = cargo
+      ? 0xf89535
+      : remote
+        ? 0xa679d3
+        : t.id === 'T4'
+          ? 0xc2872d
+          : t.id === 'T3'
+            ? 0x1b9c96
+            : 0x298ab3
     const h = cargo ? 1.04 : remote ? 0.5 : 0.82
     box(x, 0.065, z, t.w + 0.33, 0.035, t.d + 0.19, 0x829292)
     box(x, h * 0.5 + 0.085, z, t.w, h, t.d, cargo ? 0xbec8ca : glass)
@@ -105,7 +113,8 @@ export function drawAirport(master, box) {
     }
   }
   for (const link of plan.links) {
-    const [a, b] = link.points
+    const a = link.points[0],
+      b = link.points.at(-1)
     if (link.mode === 'bridge') {
       band(a, b, 0.56, 1.23, 0.34, glass)
       band(a, b, 0.61, 1.42, 0.09, cream)

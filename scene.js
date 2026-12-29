@@ -127,8 +127,8 @@ function resize(){
  const ratio=innerWidth/innerHeight
  let w=Math.max(68,ratio*40)
  if(studio){
- const {left,top,bottom,span}=studio()
- w=Math.max(span*innerWidth/(innerWidth-left),29*innerWidth/(innerHeight-top-bottom))
+ const {left,top,bottom,span,height}=studio()
+ w=Math.max(span*innerWidth/(innerWidth-left),height*innerWidth/Math.max(120,innerHeight-top-bottom))
  camera.position.x=-1.6-left*w/(2*innerWidth)
  camera.position.z=14.75+(bottom-top)*w/(2*innerWidth*.958)
  }else{

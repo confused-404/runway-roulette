@@ -43,6 +43,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Introduced shared airfield geometry, graded gates, directed taxi paths, clearance windows and 19 additive projects. City blocks and runway envelopes share world coordinates. | All legal project pairs across 12 starting variants and 48 cumulative build sequences compiled. Tested separate parallel movements, protected crossings, de-icing, changed thresholds and noise fines. |
 | 2026-12-29 | Added the desktop Airport workshop, six layout choices including a city-aware generator, project previews, undo, shareable plans and two or four shifts. | All 22 tests passed. Chromium loaded a modified plan, launched a room, joined a second browser and landed on 09R at N2. Checked three overlay modes at 1440×900 and 1366×768. |
 | 2026-12-29 | Strengthened land and geometry validation and added paved aprons, service equipment, touchdown markings and street portals. | 25 tests passed, including parcel holes, disconnected pavement, precise portals, bridge protection, unsafe stands, link endpoints and short takeoff rolls. |
+| 2026-12-29 | Added a city-scored outer terminal with variable gate frontage, a wide extension, and a return loop. Reused traffic samples on same-seed map changes. | Tested T4 site scoring across 24 cities, closure detours over 18 seeds, and a real K1 arrival. A 13-gate Metro gateway preview used 5 draws and the live opening used 18 at 1536×864. |
 
 ## Verification and limits
 

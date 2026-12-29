@@ -6,7 +6,7 @@ import * as T from 'three'
 // One instance buffer per shape. Districts are rebuilt only on a seed or contract change.
 const cube=new T.BoxGeometry(), crown=new T.IcosahedronGeometry(.5,0)
 const paint=new T.MeshLambertMaterial()
-let riverPoint,hasDepot
+let riverPoint,hasDepot,trackSeed
 const concessions=Array.from({length:16},()=>new T.Vector4())
 const parcels={value:0}
 const dummy=new T.Object3D(),color=new T.Color()
@@ -294,7 +294,7 @@ export function buildCity(scene,s){
  box(x+1.91,.004,z,1.22,.1,.23,0xb9976b)
  box(x+1.34,.071,z,.13,.16,.23,0xf5e6c8)
  }
- configureTraffic(circuits,plan.haul)
+ if(trackSeed!==s.seed){configureTraffic(circuits,plan.haul);trackSeed=s.seed}
  drawAirport(master,(...args)=>blocks.push(args))
  instances(group,cube,blocks);instances(group,crown,trees)
  scene.add(group)
@@ -305,13 +305,33 @@ export function buildCity(scene,s){
 const tracks=new T.DataTexture(new Float32Array(128*320*4),128,320,T.RGBAFormat,T.FloatType)
 function configureTraffic(paths,haul){
  const data=tracks.image.data
+ // Sample each unique road loop once. Advance a single segment pointer
+ // instead of scanning the entire loop again for each texel of every car.
+ const rows=new Map()
  for(let i=0;i<320;i++){
- const points=(i<12?haul:paths[(i-12)%paths.length]).map(([x,z])=>new T.Vector2(x,z))
- const loop=new T.CurvePath()
- points.forEach((p,j)=>loop.add(new T.LineCurve(p,points[(j+1)%points.length])))
+ const path=i<12?haul:paths[(i-12)%paths.length]
+ if(rows.has(path)){
+ const start=rows.get(path)
+ data.copyWithin(i*512,start,start+512)
+ continue
+ }
+ rows.set(path,i*512)
+ const lengths=[0]
+ for(const [j,p] of path.entries()){
+ const q=path[(j+1)%path.length]
+ lengths.push(lengths.at(-1)+Math.hypot(q[0]-p[0],q[1]-p[1]))
+ }
+ const length=lengths.at(-1)
+ let n=0
  for(let j=0;j<128;j++){
- const p=loop.getPoint(j/128)
- data.set([p.x,p.y,loop.getLength(),0],(128*i+j)*4)
+ const d=j*length/128
+ while(n<path.length-1&&d>=lengths[n+1])n++
+ const f=(d-lengths[n])/(lengths[n+1]-lengths[n]||1)
+ const a=path[n],b=path[(n+1)%path.length]
+ const index=(128*i+j)*4
+ data[index]=a[0]+(b[0]-a[0])*f
+ data[index+1]=a[1]+(b[1]-a[1])*f
+ data[index+2]=length
  }
  }
  tracks.needsUpdate=true

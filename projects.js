@@ -41,6 +41,26 @@ export const projects = {
     cost: 'Adds a shared baggage connection.',
     needs: ['south'],
   },
+  district: {
+    name: 'Outer terminal',
+    group: 'Terminals',
+    benefit: 'Build T4 on the lower-impact site with a passenger tunnel to T1.',
+    cost: 'Long taxi to a single access lane.',
+  },
+  gallery: {
+    name: 'Outer extension',
+    group: 'Terminals',
+    benefit: 'Extend T4 by one heavy bay on its reserved frontage.',
+    cost: 'Takes another piece of the district.',
+    needs: ['district'],
+  },
+  ring: {
+    name: 'Outer taxi loop',
+    group: 'Taxiways',
+    benefit: 'Open a second entrance at the far end of T4.',
+    cost: 'Requires a new strip of city land.',
+    needs: ['district'],
+  },
   cargo: {
     name: 'MegaCargo',
     group: 'Terminals',
@@ -151,9 +171,9 @@ export function optionsFor(seed, ids, round = 1) {
   // A balanced draft keeps every meeting from being three interchangeable stands.
   const choices = []
   const groups = [
-    ['north', 'south', 'cargo', 'east', 'remote', 'pier', 'wide', 'transfer'],
+    ['north', 'south', 'cargo', 'east', 'remote', 'pier', 'wide', 'transfer', 'district', 'gallery'],
     ['parallel', 'crosswind', 'long', 'stretch'],
-    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass'],
+    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring'],
   ]
   for (const [index, group] of groups.entries()) {
     const pool = group.filter((id) => legal.includes(id))

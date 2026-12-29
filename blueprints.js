@@ -11,6 +11,25 @@ export const blueprints = {
   },
   winter: { title: 'Winter freight', ids: ['deice', 'remote', 'maintenance', 'long', 'cargo', 'wide'] },
   city: { title: 'City squeeze', ids: ['estates', 'casino', 'north', 'east', 'long', 'parallel'] },
+  metropolis: {
+    title: 'Metro gateway',
+    ids: [
+      'district',
+      'ring',
+      'gallery',
+      'north',
+      'south',
+      'pier',
+      'link',
+      'parallel',
+      'stretch',
+      'long',
+      'crosswind',
+      'cargo',
+      'deice',
+      'express',
+    ],
+  },
   custom: { title: 'Generated airport' },
 }
 
@@ -33,7 +52,7 @@ export function generateBlueprint(seed) {
   }
   const weight = 0.2 + rand() * 0.92
   prefer(['parallel', 'crosswind'], weight)
-  prefer(['north', 'south', 'remote', 'cargo'], weight)
+  prefer(['north', 'south', 'remote', 'cargo', 'district'], weight)
   prefer(['wide', 'express', 'bypass', 'link'], weight)
   prefer(['deice', 'estates', 'maintenance', 'casino'], weight)
   const target = 5 + (seed % 4)

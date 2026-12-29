@@ -104,7 +104,14 @@ function paint(master, layer, previous, live) {
   if (layer === 'field' && !live) {
     for (const t of plan.terminals) {
       const name =
-        { T1: 'T1 · Main', T2: 'T2 · Satellite', T3: 'T3 · South', TW: 'Remote', F1: 'Cargo' }[t.id] || t.id
+        {
+          T1: 'T1 · Main',
+          T2: 'T2 · Satellite',
+          T3: 'T3 · South',
+          T4: 'T4 · Outer',
+          TW: 'Remote',
+          F1: 'Cargo',
+        }[t.id] || t.id
       labels += tag(t.at, name, changed('terminals', t) ? 'new' : '', 1)
     }
     for (const b of plan.facilities) {

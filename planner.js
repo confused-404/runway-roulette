@@ -53,6 +53,10 @@ function filtered(ids, key) {
   return retained
 }
 const markers = (val, singular, plural = singular + 's') => val + ' ' + (val === 1 ? singular : plural)
+function siteSummary(master) {
+  const d = master.plan.district
+  return (d.sign > 0 ? 'South' : 'North') + ' site · ' + (d.alternatives + 1) + ' sites compared.'
+}
 function impact(change) {
   const a = []
   if (change.area) a.push('+' + change.area + ' land units')
@@ -130,7 +134,8 @@ export function openWorkshop(back, launch) {
   const fit = () => ({
     left: $('catalog').offsetWidth,
     top: 66,
-    bottom: key ? 166 : 60,
+    bottom: key ? 174 : 60,
+    height: ids.includes('district') || key === 'district' ? 32.5 : 28,
     span: layer === 'field' ? 38 : layer === 'land' ? 46 : 58,
   })
   configureView(fit)
@@ -206,7 +211,7 @@ export function openWorkshop(back, launch) {
       const p = projects[key],
         deps = ids.filter((id) => id !== key && !preview.includes(id)).map((id) => projects[id].name)
       detail.innerHTML = `<div><strong>${remove ? 'Remove ' : ''}${p.name}</strong>
-   <p>${p.benefit} <em>${p.cost}</em></p>
+   <p>${key === 'district' && !remove ? siteSummary(view) + ' ' : ''}${p.benefit} <em>${p.cost}</em></p>
    <small>${remove ? (deps.length ? 'Also removes ' + deps.join(', ') : 'Previewing this layout without the project') : impact(difference(before, view))}</small></div>
    <div><button id="apply-project">${icon(remove ? 'trash-2' : 'plus')} ${remove ? 'Remove' : 'Add to plan'}</button><button id="cancel-project">Cancel</button></div>`
     } else detail.innerHTML = ''
@@ -216,7 +221,7 @@ export function openWorkshop(back, launch) {
   function select(id) {
     const first = !key
     key = id === key ? null : id
-    if (first === !!key) configureView(fit)
+    if (first === !!key || key === 'district' || draft.state.projects.includes('district')) configureView(fit)
     publish()
   }
   function close() {

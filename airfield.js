@@ -1,3 +1,4 @@
+import { districtSite, addDistrict } from './precinct.js'
 import { add, mul, unit, normal, dist } from './geometry.js'
 import {
   rect,
@@ -81,16 +82,17 @@ export function designAirfield(seed, ids = []) {
   stand('C', 'T1', [3, -3.6], has('wide') ? 3 : 2, [3, apron])
   if (has('east')) stand('E', 'T1', [6.9, -3.6], 3, [6.9, apron])
 
+  const district = has('district') ? districtSite(seed) : null
   const left = has('remote')
     ? -16.84
     : has('long')
       ? -16
       : has('deice')
         ? -13.6
-        : has('north')
+        : has('north') || district?.sign === -1
           ? -9.18
           : -8.45
-  const right = has('cargo') ? 12.65 : has('link') ? 9.43 : 8.5
+  const right = has('cargo') ? 12.65 : has('link') || (has('ring') && district.sign === -1) ? 9.43 : 8.5
   lane('alpha', [
     [left, apron],
     [right, apron],
@@ -166,7 +168,8 @@ export function designAirfield(seed, ids = []) {
       ])
   }
 
-  const southern = has('south') || has('parallel') || has('crosswind') || has('bypass')
+  const southern =
+    district?.sign === 1 || has('south') || has('parallel') || has('crosswind') || has('bypass')
   const southApron = 2.92
   if (southern) {
     lane('bravo', [
@@ -293,6 +296,7 @@ export function designAirfield(seed, ids = []) {
       { size: 2 },
     )
   }
+  if (district) addDistrict(district, { layout, has, building, stand, land, lane })
   return layout
 }
 
