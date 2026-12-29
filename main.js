@@ -3,7 +3,12 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen} from './scene.js'
-import {types,busy,services,fix,gates,district,detour,curve,simplify,junction,exit,taxi,deals} from './game.js'
+import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor} from './game.js'
+import {airfield,stripBy,classes,aircraftSize,runwayFits} from './airfield.js'
+import {compatibleRunways,chosenRunway,dispatchPlan,gateReason,treating,freeStands} from './movement.js'
+import {projects} from './projects.js'
+import {voteCard,recap} from './diagrams.js'
+import {dist} from './geometry.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -40,14 +45,15 @@ ws.onmessage=e=>{
 function toast(text){message=text;until=performance.now()+2200}
 function update(){
  const s=state,p=s.planes.find(a=>a.id===selected)
- $('shift').textContent='Shift '+s.shift+'/2'
+ $('shift').textContent='Shift '+s.shift+'/'+maxShifts(s)
  $('points').textContent=s.score
  $('time').textContent=new Date(Math.ceil(s.time)*1000).toISOString().slice(14,19)
  Array.from($('hearts').children).forEach((el,i)=>el.style.opacity=i<s.lives?1:.2)
  $('count').textContent=crew.length+'/5'
  $('name').textContent=p?.id||'Tower'
  $('type').textContent=p?types[p.kind][0]+' · '+p.state:'Standing by'
- if(p?.state==='At gate')$('type').textContent=p.short?'Inner junction':'West end · Drag to change'
+ if(p?.state==='At gate')$('type').textContent='Gate '+p.gate+' · '+(p.short?'Inner junction':'Full length')
+ if(p&&treating(p))$('type').textContent='De-icing · '+Math.ceil(treating(p))+'s'
  $('portrait').style.background=p?types[p.kind][1]:''
  const active=p&&['Inbound','Holding'].includes(p.state),launch=p?.state==='At gate'
  const job=launch&&services[p.step]
@@ -71,7 +77,7 @@ function update(){
  bar.style.width=f*100+'%';bar.style.background=f<.25?'#ff5348':f<.55?'#ffc22b':'#61ed86'
  if(a.remaining){bar.style.width=(1-a.remaining/a.duration)*100+'%';bar.style.background='#ffc22b'}
  el.querySelector('span').hidden=!a.remaining&&!['Inbound','Holding'].includes(a.state)
- const status=a.state==='At gate'?(services[a.step]||'Ready'):a.state
+ const status=treating(a)?'De-ice':a.state==='At gate'?(services[a.step]||'Ready'):a.state
  el.querySelector('small').textContent=(a.owner?' P'+a.owner:'')+(status==='Inbound'?'':' '+status)
  }
  updateMap(s,p,active)
@@ -84,22 +90,61 @@ function pin(kind,label,click){
  document.body.append(el);pins.push(el);return el
 }
 const routes=[-1,1].map(side=>pin('route','',()=>send('route',selected,side)))
-const stands=[-5,-1,3,7].map((x,i)=>pin('stand','Gate '+'ABCD'[i],()=>send('clear',selected,x)))
+const stands=new Map()
+const choices=document.createElement('section')
+choices.id='strips'
+document.body.append(choices)
+let activeLayout
 function updateMap(s,p,active){
+ const plan=airfield(s)
+ if(plan.key!==activeLayout){
+ activeLayout=plan.key
+ for(const el of stands.values()){pins.splice(pins.indexOf(el),1);el.remove()}
+ stands.clear()
+ for(const g of plan.stands){
+ const el=pin('stand','Gate '+g.id,()=>send('clear',selected,g.id))
+ el.title=classes[g.size]+' stand · '+g.terminal+' · '+g.role
+ el.world=[...g.at,.4]
+ el.dataset.size=g.size
+ stands.set(g.id,el)
+ }
+ choices.innerHTML='<label>Runway <kbd>R</kbd></label>'+plan.runways.map(r=>'<button data-rwy="'+r.id+'">'+r.label+'<small>'+classes[r.size]+'</small></button>').join('')
+ choices.querySelectorAll('button').forEach(b=>b.onclick=()=>send('runway',selected,b.dataset.rwy))
+ }
+ choices.hidden=plan.runways.length<2||!p
+ for(const el of choices.querySelectorAll('button')){
+ const r=stripBy(plan,el.dataset.rwy)
+ el.disabled=!(active||p?.state==='At gate')||r.size<aircraftSize(p.kind)
+ el.classList.toggle('chosen',p?.runway===r.id)
+ const used=s.planes.find(a=>a.runway===r.id&&['Landing','Departing'].includes(a.state))
+ const blocked=s.planes.find(a=>r.conflicts.includes(a.runway)&&['Landing','Departing'].includes(a.state))
+ const info=used?.id||(blocked?'Crossing':s.wakes[r.id]>0?'Wake '+Math.ceil(s.wakes[r.id]):classes[r.size])
+ el.querySelector('small').textContent=info
+ el.classList.toggle('locked',!!(used||blocked||s.wakes[r.id]))
+ el.title='Up to '+classes[r.size]+' · '+r.length.toFixed(1)+' map units'
+ }
  routes.forEach((el,i)=>{
- const side=i?1:-1
- const [x,y,z]=fix(s.seed,side)
- el.world=[x,z,y]
  el.hidden=!active
- el.disabled=s.deal==='casino'&&side===district(s.seed)
- el.textContent=(i?'South':'North')+(el.disabled?' ×':p&&detour(p,side)?' +'+detour(p,side)+'s':'')
- el.classList.toggle('chosen',!p?.path&&p?.route===side)
+ if(!active)return
+ const side=i?1:-1
+ const [x,y,z]=fix(s.seed,side,p.field)
+ el.world=[x,z,y]
+ el.disabled=closedApproach(s,p,side)
+ const title=p.runway==='20'?(i?'West':'East'):(i?'South':'North')
+ el.textContent=title+(el.disabled?' ×':detour(p,side)?' +'+detour(p,side)+'s':'')
+ el.classList.toggle('chosen',!p.path&&p.route===side)
  })
- stands.forEach((el,i)=>{
- const gate=gates(s)[i]
- el.hidden=!active||gate===undefined||s.planes.some(a=>a.gate===gate)
- el.world=[gate,-3.6,.4]
- })
+ for(const g of plan.stands){
+ const el=stands.get(g.id)
+ el.hidden=!active||!!gateReason(s,p,g)
+ }
+}
+function cycleRunway(){
+ const current=state.planes.find(p=>p.id===selected)
+ if(!current||(!airborne(current)&&current.state!=='At gate'))return
+ const strips=compatibleRunways(airfield(state),current)
+ const next=strips[(strips.findIndex(r=>r.id===current.runway)+1)%strips.length]
+ if(next)send('runway',selected,next.id)
 }
 const sketch=document.createElementNS('http://www.w3.org/2000/svg','svg')
 sketch.id='sketch';document.body.append(sketch)
@@ -117,7 +162,8 @@ function showFlight(p){
  showRoute(d)
 }
 function showTaxi(p,short){
- showRoute('M'+taxi(state,p.gate,short).map(([x,z])=>screen(x,z,.2).join(' ')).join(' L'))
+ const path=dispatchPlan(state,p,false,p.gate,short)
+ showRoute(path?'M'+path.points.map(([x,z])=>screen(x,z,.2).join(' ')).join(' L'):'')
 }
 let drawing=false
 function beginRoute(e,id){
@@ -133,14 +179,17 @@ function beginRoute(e,id){
  const current=state.planes.find(a=>a.id===id)
  if(!current)return
  if(p.state==='At gate'){
- plan=ground(ev.clientX,ev.clientY)[0]>(junction(state)-8)/2
+ const at=ground(ev.clientX,ev.clientY)
+ const r=chosenRunway(airfield(state),current)
+ const entries=r.entries.filter(a=>runwayFits(r,aircraftSize(current.kind),a))
+ plan=entries.length>1&&dist(at,entries.at(-1))<dist(at,entries[0])
  showTaxi(current,plan)
  }else{
  plan=simplify(points,15).map(a=>{
  const [x,z]=ground(...a)
  return [Math.max(-34,Math.min(34,x)),Math.max(-19,Math.min(19,z+1.08))]
  })
- showFlight({...current,path:plan,route:plan.at(-1)[1]<0?-1:1})
+ showFlight({...current,path:plan,route:sideFor(current,plan.at(-1))})
  }
  }
  el.onpointercancel=()=>{plan=undefined}
@@ -181,7 +230,10 @@ function frame(t){
  if(!state)render([],null,t/1000,()=>{})
  if(state){
  const s=state
- $('toast').textContent=t<until?message:s.ttl>0?s.notice:s.wake>0?'Wake turbulence • '+Math.ceil(s.wake)+'s':busy(s)?'Runway busy • '+busy(s).id:s.phase==='ready'?'Drag a flight to draw or pick North / South · Click a gate to land':s.time<=15&&s.shift===1?'Board in '+Math.ceil(s.time)+'s':''
+ const focus=s.planes.find(a=>a.id===selected)
+ const wake=s.wakes[focus?.runway]
+ const noGate=airborne(focus)&&!freeStands(s,focus).length
+ $('toast').textContent=t<until?message:s.ttl>0?s.notice:wake>0?'Wake turbulence • '+Math.ceil(wake)+'s':noGate?'No free compatible stand · Launch a departure':s.phase==='ready'?'Drag a flight to draw or pick an approach · Click a gate to land':s.time<=15&&s.shift<maxShifts(s)?'Board in '+Math.ceil(s.time)+'s':busy(s)&&airfield(s).runways.length===1?'Runway busy • '+busy(s).id:''
  render(s.planes,selected,t/1000,(p,x,y,r)=>{
  const el=tags.get(p.id)
  el.style.transform='translate('+x+'px,'+y+'px)'
@@ -246,11 +298,6 @@ function roster(){
  if(e.target.dataset.pass){send('pass',selected,Number(e.target.dataset.pass));closePanel()}
  }
 }
-function preview(deal){
- const layout={...state,deal}
- const x=junction(layout),r=exit(layout)
- return '<svg viewBox="-12 -7 24 12" class="plan"><path stroke="#56768a" stroke-width="1.5" d="M-9 .65H9"/><path stroke="#aac5d1" fill="none" stroke-width=".38" d="M-8 .65L-8.45 -1.6H'+(r+1)+'L'+r+' .65"/><path stroke="'+(deal==='express'?'#ffc84d':'#aac5d1')+'" stroke-width=".45" d="M'+x+' .65L'+(x-.45)+' -1.6"/>'+gates(layout).map(g=>'<rect x="'+(g-1)+'" y="-4.5" width="2" height="2" fill="'+(g===7?'#ffc84d':'#82ceb7')+'"/>').join('')+(deal==='casino'?'<path stroke="#ff9276" stroke-width=".5" d="M-11 -1l2 2m-2 0l2 -2" transform="translate(0 '+district(state.seed)*3+')"/>':'')+'</svg>'
-}
 function modalUpdate(){
  const {phase,score,lives}=state
  if(panel==='crew')roster()
@@ -260,18 +307,19 @@ function modalUpdate(){
  show(phase,'<h2>Shift paused</h2><p>The whole crew is on break.</p><button id="resume">Resume</button>',false)
  $('resume').onclick=()=>send('pause')
  }else if(phase==='vote'){
- const offers={cargo:['Cargo pier','Gate D and 200-point heavies. Wake blocks light traffic for 6s.'],express:['Express junction','Draw to the new midfield spur for 5s launches. Arrivals every 10s.'],casino:['Casino tower','Service takes half as long. The '+(district(state.seed)>0?'south':'north')+' approach closes.']}
- show(phase,'<h2>Shift 1 complete · '+score+' pts</h2><p>Choose the next development. Leftmost wins a tie.</p><div class="offers">'+deals.map(d=>'<button id="'+d+'">'+offers[d][0]+preview(d)+'<small>'+offers[d][1]+'</small></button>').join('')+'</div><strong id="votes"></strong>',false)
- for(const d of deals)$(d).onclick=()=>send('vote',selected,d)
+ const offers=ballot(state)
+ show(phase,'<h2>Shift '+state.shift+' complete · '+score+' pts</h2><p>Gold marks new construction. Leftmost wins a tie.</p><div class="offers" style="grid-template-columns:repeat('+offers.length+',1fr)">'+offers.map(id=>voteCard(state,id)).join('')+'</div><strong id="votes"></strong>',false)
+ for(const d of offers)$(d).onclick=()=>send('vote',selected,d)
  }else if(phase==='over'){
- show(phase,'<h2>'+(lives>0?'Shift complete!':'Tower grounded!')+'</h2><h3>'+score+' points</h3><button id="reset">New shift</button>',false)
+ show(phase,'<h2>'+(lives>0?'Shift complete!':'Tower grounded!')+'</h2><h3>'+score+' points</h3>'+recap(state)+'<button id="reset">New run</button>',false)
  $('reset').onclick=()=>send('reset')
  }else if(['vote','paused','over','ready'].includes(panel))closePanel()
  }
+ if(phase==='vote')for(const id of ballot(state))$(id).setAttribute('aria-pressed',String(crew.find(c=>c.id===me)?.vote===id))
  if(phase==='vote')$('votes').textContent=Math.ceil(state.voteTime)+'s · '+crew.map(c=>'P'+c.id+' · '+(c.vote||'deciding')).join('   ')
 }
 $('team').onclick=crewPanel
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Drag a parked flight to the west runway end or inner junction to plan its launch. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag a parked flight toward a runway entry to plan its launch. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
@@ -290,6 +338,7 @@ for(const action of commands)$(action).onclick=()=>{
 }
 document.addEventListener('keydown',e=>{
  if(!state||e.repeat||e.target.tagName==='INPUT')return
+ if(e.code==='KeyR'&&!panel&&!e.metaKey&&!e.ctrlKey&&!e.altKey){cycleRunway();return}
  if(e.code==='Space'&&(!panel||panel==='paused'||panel==='ready')){
  e.preventDefault()
  if(panel==='ready')closePanel()

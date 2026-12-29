@@ -1,0 +1,151 @@
+import { airfield, aircraftSize, standBy, stripBy, mainId, taxiRoute, runwayFits } from './airfield.js'
+import { dist, segmentDistance, add, mul, along, length, clamp } from './geometry.js'
+import { has } from './projects.js'
+
+export function compatibleRunways(plan, p) {
+  return plan.runways.filter((r) => runwayFits(r, aircraftSize(p.kind)))
+}
+export function chosenRunway(plan, p) {
+  return stripBy(plan, p?.runway || mainId)
+}
+export function permittedGate(plan, p, gate) {
+  const size = aircraftSize(p.kind)
+  if (!gate || gate.size < size) return false
+  if (gate.role === 'cargo' && p.kind !== 4) return false
+  if (p.kind === 4 && plan.stands.some((g) => g.role === 'cargo')) return gate.role === 'cargo'
+  return true
+}
+export function freeStands(s, p) {
+  const plan = airfield(s)
+  return plan.stands.filter((g) => permittedGate(plan, p, g) && !s.planes.some((q) => q.gate === g.id))
+}
+export function gateReason(s, p, gate) {
+  const plan = airfield(s)
+  if (!gate) return 'Gate unavailable'
+  if (!permittedGate(plan, p, gate))
+    return gate.size < aircraftSize(p.kind)
+      ? 'Stand too small for this flight'
+      : gate.role === 'cargo'
+        ? 'Cargo flights only'
+        : 'Use the cargo stand'
+  if (s.planes.some((q) => q.gate === gate.id)) return 'Gate occupied'
+  return ''
+}
+export function dispatchPlan(s, p, arrival, gate, short = p.short, closed = []) {
+  const plan = airfield(s),
+    strip = chosenRunway(plan, p)
+  const size = aircraftSize(p.kind),
+    stand = standBy(plan, gate)
+  const pad = !arrival && size > 1 && plan.facilities.find((f) => f.kind === 'deice')
+  const via = pad ? [pad.at] : []
+  const path = taxiRoute(plan, stand, strip, size, arrival ? 'arrival' : 'departure', { short, via, closed })
+  if (!path) return null
+  const padIndex = pad ? path.points.findIndex((q) => dist(q, pad.at) < 0.001) : -1
+  // Align the timing of the plan and the simulation. A short midfield entry
+  // speeds up departure only when there is enough pavement left for the aircraft.
+  const fast = !arrival && dist(path.portal, strip.a) > 0.1 && short
+  const express = fast && has(s, 'express') && Math.abs(path.portal[0] + 2) < 0.01
+  const base = arrival ? 4 : express ? 1 : fast ? 2.5 : 4
+  const taxiTime = Math.max(base, path.distance / (express ? 6 : 4.6))
+  const dwell = pad ? 3 : 0
+  return {
+    points: path.points,
+    portal: path.portal,
+    padIndex,
+    dwell,
+    taxiTime,
+    crossings: path.crossings,
+    fast,
+    distance: path.distance,
+  }
+}
+export function taxiSnapshot(path) {
+  return { track: path.points, travel: path.taxiTime, wait: path.dwell, padIndex: path.padIndex }
+}
+function distanceAtPad(p) {
+  return p.padIndex >= 0 ? length(p.track.slice(0, p.padIndex + 1)) / length(p.track) : Infinity
+}
+export function treating(p) {
+  if (!p.wait || p.state !== 'Departing') return 0
+  const t = p.age - distanceAtPad(p) * p.travel
+  return t < 0 ? 0 : Math.max(0, p.wait - t)
+}
+export function surfacePosition(p, t) {
+  const pause = p.wait ? clamp(t - distanceAtPad(p) * p.travel, 0, p.wait) : 0
+  return along(p.track, (t - pause) / p.travel)
+}
+export function departurePosition(p, t) {
+  const travel = p.travel + p.wait
+  if (t < travel) {
+    const [x, z] = surfacePosition(p, t)
+    return [x, 0.38, z]
+  }
+  const k = clamp((t - travel) / 4)
+  const a = p.track.at(-1),
+    run = dist(a, p.field.b)
+  const [x, z] = add(a, mul(p.field.axis, (run + 9) * k * (0.62 + 0.38 * k)))
+  return [x, 0.38 + 4 * Math.max(0, (k - 0.51) / 0.49) ** 2, z]
+}
+
+// A commitment freezes its ground polyline and runway geometry. A board
+// decision may extend the pavement while these time windows are still live.
+export function schedule(p) {
+  const landing = p.state === 'Landing',
+    departing = p.state === 'Departing'
+  if (!landing && !departing && p.state !== 'Taxiing') return []
+  const slots = [],
+    r = p.field
+  if (landing || departing)
+    slots.push({
+      type: 'strip',
+      id: r.id,
+      a: r.a,
+      b: r.b,
+      start: -p.age,
+      end: p.duration - p.age,
+      width: r.width,
+    })
+  let time = (landing ? p.duration : 0) - p.age
+  const total = length(p.track)
+  for (let i = 1; i < p.track.length; i++) {
+    const a = p.track[i - 1],
+      b = p.track[i]
+    const end = time + (p.travel * dist(a, b)) / total
+    if (end > 0) slots.push({ type: 'taxi', a, b, start: time, end })
+    time = end
+    if (i === p.padIndex && p.wait) {
+      if (time + p.wait > 0) slots.push({ type: 'pad', a: b, b, start: time, end: time + p.wait })
+      time += p.wait
+    }
+  }
+  return slots
+}
+function near(a, b) {
+  if (a.end <= b.start || b.end <= a.start) return false
+  if (a.type === 'strip' && b.type === 'strip' && a.id === b.id) return true
+  // An active runway protects its entire width, including crossing exits.
+  const margin = (a.width ? a.width / 2 : 0.44) + (b.width ? b.width / 2 : 0.44)
+  return segmentDistance(a.a, a.b, b.a, b.b) < margin
+}
+export function conflict(s, candidate) {
+  const windows = schedule(candidate)
+  for (const plane of s.planes) {
+    if (plane.id === candidate.id) continue
+    for (const other of schedule(plane))
+      for (const next of windows) {
+        if (!near(other, next)) continue
+        if (other.type === 'strip' && next.type === 'strip') {
+          return other.id === next.id ? 'Runway occupied' : 'Intersecting runway · ' + plane.id
+        }
+        if (other.type === 'pad' || next.type === 'pad') return 'De-icing pad reserved · ' + plane.id
+        if (other.type === 'strip' || next.type === 'strip') return 'Runway crossing reserved · ' + plane.id
+        return 'Taxiway occupied · ' + plane.id
+      }
+  }
+  return ''
+}
+export function serviceSeconds(s, p) {
+  if (p.step === 0 && p.gate?.startsWith('S') && has(s, 'transfer')) return 1
+  if (p.step === 0 && p.gate?.startsWith('W')) return 4.5
+  return has(s, 'casino') ? 1.5 : 3
+}

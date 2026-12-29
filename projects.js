@@ -62,7 +62,7 @@ export const projects = {
   express: {
     name: 'Express junction',
     group: 'Taxiways',
-    benefit: 'Add a midfield departure for 5s launches.',
+    benefit: 'Add a midfield departure for launches from 5s.',
     cost: 'Arrivals every 10s. Heavy jets need more pavement.',
   },
   bypass: {
@@ -116,7 +116,7 @@ export const projects = {
     cost: 'A new tower closes the downtown approach.',
   },
   estates: {
-    name: 'Mayor’s waterfront homes',
+    name: 'Mayor’s garden homes',
     group: 'City',
     benefit: 'Collect 350 points for a residential permit.',
     cost: 'Loud jets over the new homes incur a noise fine.',

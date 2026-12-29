@@ -10,13 +10,13 @@ test('a completed shift opens the board and changes the same airport',()=>{
  const s=fresh(seed),p=s.planes[0]
  assert.equal(command(s,p.id,'route',1,-district(seed)),undefined)
  assert.equal(s.phase,'ready')
- assert.equal(command(s,p.id,'clear',1,3),undefined)
- assert.equal(p.gate,3)
+ assert.equal(command(s,p.id,'clear',1,'C'),undefined)
+ assert.equal(p.gate,'C')
  s.time=.1;tick(s,.1)
  assert.equal(s.phase,'vote')
- tick(s,15);assert.equal(s.voteTime,0)
+ s.offers=[deal];tick(s,15);assert.equal(s.voteTime,0)
  startNextShift(s,[deal])
- assert.equal(s.shift,2);assert.equal(p.gate,3)
+ assert.equal(s.shift,2);assert.equal(p.gate,'C')
  assert.equal(gates(s).length,deal==='cargo'?4:3)
  if(deal==='casino')assert.match(command(s,s.planes[1].id,'route',1,district(seed)),/closed/)
  s.time=.1;tick(s,.1);assert.equal(s.phase,'over')
@@ -110,7 +110,7 @@ test('solo can complete both shifts with either contract and no clock shortcuts'
  for(const deal of ['casino','cargo']){
  const s=fresh(32)
  for(let n=0;n<2500&&s.phase!=='over';n++){
- if(s.phase==='vote')startNextShift(s,[deal])
+ if(s.phase==='vote'){s.offers=[deal];startNextShift(s,[deal])}
  for(const p of s.planes){
  if(p.state==='At gate')command(s,p.id,p.step<3?'service':'clear',1)
  if(p.state==='Inbound')command(s,p.id,'hold',1)
@@ -130,11 +130,11 @@ test('a drawn path survives clearance, and taxi selection uses the expanded junc
  assert.match(command(s,p.id,'draw',1,[[Infinity,1]]),/Invalid/)
  const path=[[-26,-8],[-22,-6]]
  command(s,p.id,'draw',1,path)
- command(s,p.id,'clear',1,-1)
+ command(s,p.id,'clear',1,'B')
  assert.deepEqual(p.path,path)
  for(let i=0;i<300;i++)tick(s,.1)
  assert.equal(p.state,'At gate')
- s.phase='vote'
+ s.phase='vote';s.offers=['express','cargo']
  startNextShift(s,['express','express','cargo'])
  for(let i=0;i<3;i++){
  command(s,p.id,'service',1)

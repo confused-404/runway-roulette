@@ -1,11 +1,14 @@
-import {planCity} from './zoning.js'
+import {masterPlan} from './planning.js'
+import {drawAirport} from './airport-model.js'
 import * as T from 'three'
-import {district,gates,exit,junction} from './game.js'
+
 
 // One instance buffer per shape. Districts are rebuilt only on a seed or contract change.
 const cube=new T.BoxGeometry(), crown=new T.IcosahedronGeometry(.5,0)
 const paint=new T.MeshLambertMaterial()
 let riverPoint,hasDepot
+const concessions=Array.from({length:16},()=>new T.Vector4())
+const parcels={value:0}
 const dummy=new T.Object3D(),color=new T.Color()
 function place(mesh,i,[x,y,z,w,h,d,c,angle=0]){
  dummy.rotation.y=-angle;dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix()
@@ -22,19 +25,23 @@ export function buildCity(scene,s){
  let seed=s.seed+1
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  const group=new T.Group(),blocks=[],trees=[]
- const box=(...a)=>blocks.push(a)
+ const master=masterPlan(s),plan=master.city
+ const {owns,boxes}=master.footprint
+ parcels.value=boxes.length
+ boxes.forEach((bounds,i)=>concessions[i].fromArray(bounds))
+ const box=(...a)=>{
+ if(a[1]>-.1&&owns([a[0],a[2]],Math.min(1.5,Math.max(a[3],a[5])*.48)))return
+ blocks.push(a)
+ }
  const lawn=0x92c976,road=0x526778,ivory=0xfff3ce,blue=0x397698,yellow=0xffcb45
  const tree=(x,z)=>{
  const h=.45+rand()*.42
+ if(owns([x,z],.46)||master.cap([x,z],.2)<h)return
  box(x,.23,z,.11,.45,.11,0x85553c)
  trees.push([x,h*.68,z,h,h*1.3,h,rand()<.5?0x28956c:0x52af66])
  }
  box(0,-.25,0,160,.35,95,0x97b982)
- const strip=(a,b,width,y,c)=>{
- const [x,z]=a,[u,v]=b
- box((x+u)/2,y,(z+v)/2,Math.hypot(u-x,v-z)+.08,.026,width,c,Math.atan2(v-z,u-x))
- }
- const plan=planCity(s.seed,s.deal)
+
  const field=plan.world
  riverPoint=z=>field(20,z)[0]
  hasDepot=plan.zoneAt(13,3)==='depot'
@@ -77,7 +84,7 @@ export function buildCity(scene,s){
  for(let i=1;i<path.length-1;i+=2)ribbon(path.slice(i,i+2),.059,-.029,0x56656b)
  }
  }
- const landColors={core:0xb6b6af,mixed:0xbcc1af,quay:0xb2c9b5,terrace:0xabc290,suburb:0x94b978,greenbelt:0x88b36e,freight:0xa2abac,depot:0xa2abac,yard:0xb8b8a1,square:0x76ab76,park:0x7db581,sports:0x8cbd85,reserve:0x90b97d,casino:0xbfb6ac}
+ const landColors={core:0xb6b6af,mixed:0xbcc1af,quay:0xb2c9b5,terrace:0xabc290,suburb:0x94b978,estates:0x9bbb70,greenbelt:0x88b36e,freight:0xa2abac,depot:0xa2abac,yard:0xb8b8a1,square:0x76ab76,park:0x7db581,sports:0x8cbd85,reserve:0x90b97d,casino:0xbfb6ac}
  function fill(boundary,c){
  const first=verts.length/3
  tint.set(c)
@@ -107,6 +114,11 @@ export function buildCity(scene,s){
  const roofs=[0xae6959,0xc98b6c,0x8c7470,0xd9aa88,0x526d7b]
  function building(u,v,w,d,h,style,angle=0){
  const [x,z]=field(u,v),[a,b]=field(u+.1,v)
+ if(owns([x,z],Math.hypot(w,d)/2+.09))return
+ const limit=master.cap([x,z],Math.hypot(w,d)/2)
+ if(style===2&&limit<1.35)style=1
+ h=Math.min(h,limit-(style===2?.75:.29))
+ if(h<.21)return
  const yaw=angle+Math.atan2(b-z,a-x)
  const part=(dx,dz,y,width,depth,height,c)=>box(x+dx*Math.cos(yaw)-dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)+dx*Math.sin(yaw),width,height,depth,c,yaw)
  part(.12+h*.12,.11+h*.09,-.043,w+.16+h*.2,d+.13+h*.15,.045,style===0?0x77966d:0x87918b)
@@ -201,7 +213,10 @@ export function buildCity(scene,s){
  for(let j=-3;j<=3;j++)patch(cx,mid+j*.72,3.37,.04,ivory)
  for(let j=0;j<12;j++)patch(cx+(j%3-1)*1.1,mid+(Math.floor(j/3)-1.5)*.72,.77,.38,j%3?0x607687:0xba6b4c,.07)
  }
- }else if(use==='greenbelt'){
+ }else if(use==='greenbelt'||use==='estates'){
+ if(use==='estates'){
+ for(const [x,z] of master.homes)building(x,z,.89,.74,.44,0)
+ }
  // The western approach is intentionally kept low and open.
  for(let j=0;j<12;j++)grove(x+1.85+rand()*(w-3.7),j%2?z+2:v-2,7,1.06)
  const trail=Array.from({length:33},(_,j)=>field(x+w*j/32,mid-1.7+1.4*Math.sin(j/10)))
@@ -248,7 +263,7 @@ export function buildCity(scene,s){
  const scale=downtown?.65+rand()*.19:.81
  building(a,b,step*scale,quay?depth*.58:depth*scale,h,downtown?2:1)
  if(!downtown&&rand()<.65)tree(...field(a+.65,b+depth*.42))
- if(downtown&&h>2.4){
+ if(downtown&&h>2.4&&!owns([a,b],1.32)&&master.cap(field(a,b),1)>h+1){
  const [px,pz]=field(a,b)
  box(px,h+.4,pz,.075,.8,.075,0xe2e6e3)
  }
@@ -280,49 +295,7 @@ export function buildCity(scene,s){
  box(x+1.34,.071,z,.13,.16,.23,0xf5e6c8)
  }
  configureTraffic(circuits,plan.haul)
- // Airport perimeter, service lanes, terminal and two runway turnoffs.
- box(0,0,0,19.2,.08,11.2,lawn)
- // Runway safety area and approach lights.
- for(let n=0;n<11;n++)box(n*1.6-8,.046,3.46,.78,.008,2.02,0x89c170)
- for(const sign of [-1,1])for(let n=0;n<4;n++){
- box(sign*(9.15+.12*n),.14,.65,.06,.09,1.35-.22*n,0xff864f)
- }
- for(let x=-9;x<9;x+=.67)tree(x,4.95+rand()*.34)
- for(let x=-9;x<=9;x+=.72)if(Math.abs(x)>7)tree(x,-5)
- box(0,.06,-3.15,17.4,.06,3.95,0xa3afae)
- box(0,.12,-4.94,12.8,.24,1.02,blue)
- box(0,.63,-4.94,12.8,.8,1.02,blue)
- box(0,1.09,-4.94,13,.16,1.21,ivory)
- for(let x=-6;x<6;x+=.8){
- box(x,1.2,-4.95,.65,.09,.8,0x6eb6ce)
- box(x,.61,-4.4,.08,.86,.08,ivory)
- }
- for(let i=0;i<6;i++)box(-7.4,.2+i*.34,-4.4,.66,.34,.66,i%2?ivory:0xe65144)
- box(-7.4,2.18,-4.4,1.05,.43,1.05,blue)
- box(-7.4,2.46,-4.4,1.16,.14,1.16,ivory)
- for(const x of gates(s)){
- box(x,.105,-3.52,2.67,.03,1.72,0x798a93)
- box(x,.135,-2.54,.066,.025,1.94,yellow)
- for(const dx of [-1.34,1.34])box(x+dx,.13,-3.53,.066,.02,1.74,ivory)
- }
- for(const [x,offset] of [[-8,-.45],[junction(s),-.45],[exit(s),1]]){
- strip([x,.65],[x+offset,-1.6],.87,.086,road)
- strip([x,.65],[x+offset,-1.6],.06,.112,yellow)
- }
- box(0,.1,-1.6,17.2,.04,1.12,road)
- box(0,.14,-1.6,16,.02,.06,yellow)
- box(0,.14,.65,18,.06,2.22,0x36485d)
- for(const side of [-1,1]){
- box(0,.184,.65+side*.98,17.9,.02,.054,ivory)
- for(let x=-8.8;x<=8.8;x+=.54)box(x,.2,.65+side*1.15,.08,.08,.08,0xffde65)
- for(let k=-3;k<=3;k++)box(side*8.36,.19,.65+k*.22,.65,.02,.11,ivory)
- }
- for(let x=-7;x<=7;x++)box(x,.19,.65,.55,.02,.066,ivory)
- if(s.deal==='casino'){
- const z=district(s.seed)*10
- box(-19,1.9,z,1.55,3.8,1.45,0x985bad)
- for(let i=1;i<=8;i++)box(-19,i*.49,z,1.64,.1,1.54,0xffbf54)
- }
+ drawAirport(master,(...args)=>blocks.push(args))
  instances(group,cube,blocks);instances(group,crown,trees)
  scene.add(group)
  return ()=>{scene.remove(group);geo.dispose();pavement.dispose();group.children.forEach(m=>m.dispose?.())}
@@ -346,8 +319,8 @@ function configureTraffic(paths,haul){
 export function traffic(scene){
  const clock={value:0},mat=new T.MeshLambertMaterial()
  mat.onBeforeCompile=shader=>{
- shader.uniforms.elapsed=clock;shader.uniforms.roads={value:tracks}
- shader.vertexShader='uniform float elapsed; uniform sampler2D roads;\\n'.replace('\\n','\n')+shader.vertexShader.replace('#include <project_vertex>',`
+ shader.uniforms.elapsed=clock;shader.uniforms.roads={value:tracks};shader.uniforms.concessions={value:concessions};shader.uniforms.parcels=parcels
+ shader.vertexShader='uniform vec4 concessions[16]; uniform int parcels; uniform float elapsed; uniform sampler2D roads;\\n'.replace('\\n','\n')+shader.vertexShader.replace('#include <project_vertex>',`
  int id=gl_InstanceID;
  float len=texelFetch(roads,ivec2(0,id),0).z;
  float t=128.*fract(float(id)*.617+elapsed*(id<12?1.9:1.38)/len);
@@ -356,6 +329,11 @@ export function traffic(scene){
  vec2 dir=normalize(b-a);
  vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
  mvPosition.xz=mix(a,b,fract(t))+dir*mvPosition.x+vec2(-dir.y,dir.x)*(mvPosition.z+.09);
+ for(int i=0;i<parcels;i++){
+ vec4 bounds=concessions[i];
+ vec2 center=mix(a,b,fract(t));
+ if(all(greaterThanEqual(center,bounds.xy-.25))&&all(lessThanEqual(center,bounds.zw+.25)))mvPosition.y-=1.;
+ }
  mvPosition=modelViewMatrix*mvPosition;
  gl_Position=projectionMatrix*mvPosition;`)
  }

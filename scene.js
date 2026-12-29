@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const scene = new T.Scene(), camera = new T.OrthographicCamera(-18,18,10,-10,.1,120)
 const lowGraphics = new URLSearchParams(location.search).get('graphics') === 'low'
 const renderer = new T.WebGLRenderer({antialias:!lowGraphics,canvas:document.querySelector('#world')})
+import {airfield} from './airfield.js'
 import {buildCity,traffic} from './city.js'
 renderer.setPixelRatio(lowGraphics?.75:Math.min(devicePixelRatio,1.5))
 camera.position.set(0,50,15)
@@ -125,7 +126,7 @@ resize();window.addEventListener('resize',resize)
 let previousFrame
 
 export function render(planes,selected,now,label,s={seed:5,deal:''}){
- const key=s.seed+'-'+s.deal
+ const key=airfield(s).key
  if(key!==cityKey){disposeCity?.();disposeCity=buildCity(scene,s);cityKey=key}
  animateTraffic(now)
  shadows.forEach(m=>m.visible=false)

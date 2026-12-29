@@ -1,6 +1,7 @@
 // Logical parcels live in planning coordinates. Only waterfront lots bend with
 // the river. The old survey meets the newer airport grid at a diagonal.
 export function planCity(seed,deal=''){
+ const enabled=id=>Array.isArray(deal)?deal.includes(id):deal===id
  const side=seed%2?1:-1
  const phase=(seed*0.61803398875%1)*Math.PI*2
  const core=seed%3===0?2:7
@@ -22,7 +23,10 @@ export function planCity(seed,deal=''){
  function block(x,z,u,v,use){
  const corners=[[x,z],[u,z],[u,v],[x,v]]
  const boundary=corners.flatMap((a,i)=>line(a,corners[(i+1)%4]).slice(0,-1))
- blocks.push({x,z,u,v,use,boundary})
+ const id='parcel:'+x+','+z
+ const residential=['terrace','suburb','mixed','estates'].includes(use)
+ const height={core:3.65,mixed:1.68,casino:4.1,quay:1.3,freight:1,depot:1,terrace:.88,suburb:.83,estates:1}[use]??.38
+ blocks.push({id,x,z,u,v,use,boundary,residential,height})
  loops.push(boundary)
  }
  // A small set of trunk routes connects the bridges, airfield and city center.
@@ -54,7 +58,7 @@ export function planCity(seed,deal=''){
  return Math.hypot(x-core,z-side*12)<5.5?'core':'mixed'
  })
  grid([-35,-29,-23,-17,-11],rows(7,12.5,18),(x,z,i,j)=>{
- if(i===3&&Math.abs(z)<12)return deal==='casino'?'casino':'reserve'
+ if(i===3&&Math.abs(z)<12)return enabled('casino')?'casino':'reserve'
  return i===4?'mixed':'terrace'
  })
  }else{
@@ -66,8 +70,8 @@ export function planCity(seed,deal=''){
  grid([-35,-25,-15,-5,5,11,16.5],rows(18,24,30),(x,z)=>Math.abs(x-core)<8&&sign===side?'mixed':'terrace')
  grid([23.5,35],rows(18,30),()=> 'suburb')
  }
- grid([-35,split,-11],[-7,7],(x,z,i)=>i===1?'suburb':'greenbelt')
- grid([11,16.5],[-7,0,7],(x,z,i,j)=>j===1?'freight':deal==='cargo'?'depot':'yard')
+ grid([-35,split,-11],[-7,7],(x,z,i)=>i===1?'suburb':enabled('estates')?'estates':'greenbelt')
+ grid([11,16.5],[-7,0,7],(x,z,i,j)=>j===1?'freight':enabled('cargo')?'depot':'yard')
  grid([23.5,east,35],[-7,0,7],(x,z,i)=>i===1?'quay':'mixed')
  for(const xs of [[-48,-35],[35,48]])grid(xs,[-30,-18,-7,7,18,30],()=> 'suburb')
  for(const z of [-30,30]){
