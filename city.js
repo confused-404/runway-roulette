@@ -1,3 +1,4 @@
+import {parcel} from './lots.js'
 import {masterPlan} from './planning.js'
 import {drawAirport} from './airport-model.js'
 import * as T from 'three'
@@ -34,11 +35,10 @@ export function buildCity(scene,s){
  blocks.push(a)
  }
  const lawn=0x92c976,road=0x526778,ivory=0xfff3ce,blue=0x397698,yellow=0xffcb45
- const tree=(x,z)=>{
- const h=.45+rand()*.42
- if(owns([x,z],.46)||master.cap([x,z],.2)<h)return
+ const tree=(x,z,h=.45+rand()*.42,c=rand()<.5?0x28956c:0x52af66)=>{
+ if(owns([x,z],.46)||master.cap([x,z],h*.5)<1.33*h)return
  box(x,.23,z,.11,.45,.11,0x85553c)
- trees.push([x,h*.68,z,h,h*1.3,h,rand()<.5?0x28956c:0x52af66])
+ trees.push([x,h*.68,z,h,h*1.3,h,c])
  }
  box(0,-.25,0,160,.35,95,0x97b982)
 
@@ -111,25 +111,26 @@ export function buildCity(scene,s){
  box(a,.05,b,.42,.23,.15,0xded6bb)
  }
  }
- const roofs=[0xae6959,0xc98b6c,0x8c7470,0xd9aa88,0x526d7b]
- function building(u,v,w,d,h,style,angle=0){
- const [x,z]=field(u,v),[a,b]=field(u+.1,v)
- if(owns([x,z],Math.hypot(w,d)/2+.09))return
- const limit=master.cap([x,z],Math.hypot(w,d)/2)
- if(style===2&&limit<1.35)style=1
- h=Math.min(h,limit-(style===2?.75:.29))
- if(h<.21)return
- const yaw=angle+Math.atan2(b-z,a-x)
- const part=(dx,dz,y,width,depth,height,c)=>box(x+dx*Math.cos(yaw)-dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)+dx*Math.sin(yaw),width,height,depth,c,yaw)
+ for(const block of plan.blocks){
+  fill(block.boundary,landColors[block.use])
+  const {plants,details,walks,locals}=parcel(plan,block)
+  for(const p of plants)tree(...p)
+  for(const p of details)box(...p)
+  for(const p of walks)ribbon(...p)
+  for(const p of locals)streets(p)
+ }
+ for(const {plot,h,style,mast} of master.buildings){
+ const {at:[x,z],w,d,yaw}=plot
+ const part=(dx,dz,y,width,depth,height,c)=>blocks.push([x+dx*Math.cos(yaw)-dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)+dx*Math.sin(yaw),width,height,depth,c,yaw])
  part(.12+h*.12,.11+h*.09,-.043,w+.16+h*.2,d+.13+h*.15,.045,style===0?0x77966d:0x87918b)
  part(0,0,h/2,w,d,h,style===2?0x577f90:0xe4d7be)
  if(style===0){
- const roof=roofs[Math.floor(rand()*roofs.length)]
+ const roof=plot.roof
  part(0,0,h,w+.09,d+.08,.13,roof)
  part(0,0,h+.11,w*.91,d*.62,.13,roof)
  part(0,0,h+.19,w*.79,d*.22,.07,0x965c4e)
  }else{
- const cap=style===2?0xd3e5df:[0xc2cfd0,0x8c989e,0xe3d6bd,0xb19888][Math.floor(rand()*4)]
+ const cap=style===2?0xd3e5df:plot.roof
  part(0,0,h,w+.04,d+.04,.13,cap)
  if(style===2){
  part(.03,0,h+.21,w*.76,d*.78,.38,0x527888)
@@ -138,148 +139,8 @@ export function buildCity(scene,s){
  const ridge=style===2?.45:0
  part(-w*.14,0,h+.12+ridge,w*.46,d*.54,.16,0x99a8a8)
  part(w*.28,d*.18,h+.11+ridge,.22,.27,.15,0x687982)
+ if(mast)part(0,0,h+.4,.075,.075,.8,0xe2e6e3)
  if(style===2)for(let y=.4;y<h-.2;y+=.45)part(0,0,y,w+.04,d+.04,.06,0xb9cfcb)
- }
- }
- for(const {x,z,u,v,use,boundary} of plan.blocks){
- // A local stream keeps other neighborhoods identical after a development.
- seed=(s.seed+1)^Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663)
- const cx=(x+u)/2,mid=(z+v)/2,w=u-x,d=v-z
- fill(boundary,landColors[use])
- const patch=(a,b,width,depth,c,y=-.045)=>{
- const [px,pz]=field(a,b)
- box(px,y,pz,width,.018,depth,c)
- }
- const path=(a,b,e,f)=>ribbon(segment(a,b,e,f),.12,-.012,0xe6d5aa)
- const grove=(a,b,n,r)=>{
- for(let j=0;j<n;j++){
- const t=rand()*Math.PI*2,l=Math.sqrt(rand())*r
- tree(...field(a+Math.cos(t)*l,b+Math.sin(t)*l))
- }
- }
- if(use==='suburb'){
- // Local streets vary by catchment. Paired cul-de-sacs buffer the
- // approach, while a crescent links two edges in the outer suburbs.
- const mirror=mid>0?-1:1
- const local=(a,b)=>[cx+a*w,mid+mirror*b*d]
- const housing=(controls,deadEnd=false)=>{
- const curve=new T.CatmullRomCurve3(controls.map(([a,b])=>new T.Vector3(...local(a,b),0)))
- const at=t=>curve.getPointAt(t)
- const trace=curve.getSpacedPoints(40).map(q=>field(q.x,q.y))
- streets(trace)
- if(deadEnd){
- const end=at(1)
- ribbon([field(end.x-.31,end.y),field(end.x+.31,end.y)],.62,-.031,0x7d8989)
- }
- const length=curve.getLength()
- for(const sign of [-1,1]){
- for(let along=1.34;along<length-(deadEnd?.1:1.1);along+=1.49){
- const t=along/length,q=at(t),dir=curve.getTangentAt(t)
- const a=q.x-sign*dir.y*1.02,b=q.y+sign*dir.x*1.02
- if(a<x+1||a>u-1||b<z+1||b>v-1)continue
- if(occupied.some(([px,pz])=>Math.hypot(px-a,pz-b)<1.28))continue
- occupied.push([a,b])
- path(q.x,q.y,a,b)
- const angle=Math.atan2(dir.y,dir.x)
- building(a,b,.82+rand()*.26,.64+rand()*.23,.3+rand()*.21,0,angle)
- if(rand()<.75)tree(...field(a+dir.x*.64,b+dir.y*.64))
- }
- }
- }
- const occupied=[]
- if(cx<0&&Math.abs(mid)<7){
- housing([[-.5,-.28],[-.22,-.28],[.04,-.2],[.29,-.21]],true)
- housing([[.5,.26],[.21,.26],[.04,.18],[-.31,.22]],true)
- grove(cx,mid,9,.88)
- }else if(cx< -23){
- housing([[-.28,.5],[-.28,.02],[-.19,-.2],[.04,-.26],[.24,-.18],[.28,.04],[.28,.5]])
- grove(cx,mid+d*.26*mirror,12,1.04)
- }else{
- housing([[-.5,.2],[-.15,.2],[.11,.09],[.25,-.12],[.25,-.5]])
- housing([[-.26,-.5],[-.26,-.34],[-.18,-.16]],true)
- grove(cx+w*.27,mid+d*.29*mirror,16,1.25)
- }
- for(const a of [x+1,u-1])for(const b of [z+1,v-1])grove(a,b,3,.4)
- }else if(use==='freight'||use==='depot'||use==='yard'){
- // Larger lots face the airport service road. Leave a truck apron by the docks.
- const active=use!=='yard'
- if(active){
- building(cx+.48,mid,2.4,4.8,.68,1)
- for(let j=-2;j<=2;j++){
- patch(cx-.75,mid+j*.82,.51,.5,0x435768,.05)
- patch(cx-1.29,mid+j*.82,.76,.41,j%2?0xda7753:0xf4e1b8,.15)
- }
- }else{
- for(let j=-3;j<=3;j++)patch(cx,mid+j*.72,3.37,.04,ivory)
- for(let j=0;j<12;j++)patch(cx+(j%3-1)*1.1,mid+(Math.floor(j/3)-1.5)*.72,.77,.38,j%3?0x607687:0xba6b4c,.07)
- }
- }else if(use==='greenbelt'||use==='estates'){
- if(use==='estates'){
- for(const [x,z] of master.homes)building(x,z,.89,.74,.44,0)
- }
- // The western approach is intentionally kept low and open.
- for(let j=0;j<12;j++)grove(x+1.85+rand()*(w-3.7),j%2?z+2:v-2,7,1.06)
- const trail=Array.from({length:33},(_,j)=>field(x+w*j/32,mid-1.7+1.4*Math.sin(j/10)))
- ribbon(trail,.11,-.012,0xe4d7ab)
- for(const sign of [-1,1])for(let j=0;j<3;j++)grove(x+2+j*3.7,mid+sign*3.35,6,.84)
- for(const sign of [-1,1])for(let j=0;j<5;j++)patch(cx-2.5+j*1.13,.65+sign*.68,.07,.1,0xf8a944,.05)
- for(let j=0;j<6;j++)patch(cx-3+j*1.13,.65,.32,.09,ivory,.03)
- }else if(use==='park'||use==='reserve'||use==='square'||use==='casino'){
- path(x,mid,u,mid);path(cx,z,cx,v)
- if(use==='square'){
- patch(cx,mid,1.44,1.44,ivory)
- patch(cx,mid,1.2,1.2,0x4bb3c7,.006)
- for(const a of [x+.86,u-.86])for(const b of [z+.86,v-.86])tree(...field(a,b))
- }else{
- for(const a of [x+1.4,u-1.4])for(const b of [z+1.4,v-1.4])grove(a,b,5,.57)
- if(use==='park'&&w>8){
- for(let n=0;n<16;n++){
- const angle=n*Math.PI/8
- grove(cx+Math.cos(angle)*3.46,mid+Math.sin(angle)*3.47,4,.59)
- }
- const walk=Array.from({length:49},(_,n)=>[cx+2.71*Math.cos(n*Math.PI/24),mid+2.13*Math.sin(n*Math.PI/24)])
- ribbon(walk,.135,.008,0xe4d7ab)
- const water=Array.from({length:32},(_,i)=>[cx+2*Math.cos(i*Math.PI/16),mid+1.25*Math.sin(i*Math.PI/16)])
- ribbon([...water,water[0]],.25,.005,0xe5ce9c)
- for(let i=-10;i<=10;i++)patch(cx,mid+i*.117,4*Math.sqrt(1-(i/11)**2),.125,0x55abb4,.015)
- }
- }
- }else if(use==='sports'){
- patch(cx,mid,5.04,2.85,ivory)
- for(const sign of [-1,1]){
- patch(cx+sign*1.24,mid,2.4,2.72,0x45946c,-.015)
- patch(cx+sign*2.21,mid,.45,1.1,ivory,.01)
- patch(cx+sign*2.21,mid,.37,.99,0x45946c,.03)
- }
- for(let j=-2;j<=2;j++)tree(...field(cx+j,mid+1.77))
- }else if(use==='core'||use==='mixed'||use==='quay'){
- const downtown=use==='core',quay=use==='quay'
- const cols=w>=4.6||quay?2:1,rows=d>=4.4&&!quay?2:1
- if(quay)for(let j=0;j<6;j++)patch(cx-1.55+j*.56,mid+2.18,.29,.64,j%2?0xf6e8d1:0x617885,.06)
- const step=(w-1.52)/cols,depth=(d-1.55)/rows
- for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
- const a=x+.76+(i+.5)*step,b=z+.775+(j+.5)*depth
- const h=downtown?1.6+rand()*1.55:quay?.63+rand()*.31:.8+rand()*.56
- const scale=downtown?.65+rand()*.19:.81
- building(a,b,step*scale,quay?depth*.58:depth*scale,h,downtown?2:1)
- if(!downtown&&rand()<.65)tree(...field(a+.65,b+depth*.42))
- if(downtown&&h>2.4&&!owns([a,b],1.32)&&master.cap(field(a,b),1)>h+1){
- const [px,pz]=field(a,b)
- box(px,h+.4,pz,.075,.8,.075,0xe2e6e3)
- }
- }
- for(let j=1;j<=3;j++)tree(...field(x+w*j/4,z+.59))
- }else{
- const n=Math.max(2,Math.floor((w-1.1)/1.32)),step=(w-1.35)/n
- for(let i=0;i<n;i++){
- const a=x+.675+step*(i+.5)
- for(const sign of [-1,1]){
- const b=mid+sign*(d/2-1.48)
- path(a,b,a,mid+sign*(d/2-.21))
- building(a,b,step*(.69+rand()*.17),.87+rand()*.23,.42+rand()*.2,0)
- }
- tree(...field(a,mid))
- }
  }
  }
  const geo=new T.BufferGeometry()

@@ -1,4 +1,4 @@
-import { EPS, add, sub, mul, mix, dist, finite, inside, coordinate } from './geometry.js'
+import { EPS, add, sub, mul, mix, dist, finite, inside, overlap, coordinate } from './geometry.js'
 
 // Parcels are a union of rectangular leases. Compute the exterior once,
 // including the inside edges of any protected islands. Spatial tests use the
@@ -101,7 +101,22 @@ export function makeFootprint(land) {
     // An enclosed courtyard could otherwise escape a perimeter-only check.
     return !unowned.some((p) => inside(p, polygon))
   }
-  return { area, owns, boxes, cells, border, clip, covers, coversEdge }
+  function intersects(polygon) {
+    let x1 = Infinity,
+      x2 = -Infinity,
+      z1 = Infinity,
+      z2 = -Infinity
+    for (const [x, z] of polygon) {
+      if (x < x1) x1 = x
+      if (x > x2) x2 = x
+      if (z < z1) z1 = z
+      if (z > z2) z2 = z
+    }
+    return boxes.some(
+      ([l, t, r, b], i) => x2 >= l && x1 <= r && z2 >= t && z1 <= b && overlap(polygon, land[i].polygon),
+    )
+  }
+  return { area, owns, boxes, cells, border, clip, covers, coversEdge, intersects }
 }
 
 export function streetCrossings(city, footprint) {

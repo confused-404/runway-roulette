@@ -62,8 +62,15 @@ function impact(change) {
   if (change.area) a.push('+' + change.area + ' land units')
   if (change.parcels.length) a.push(markers(change.parcels.length, 'block') + ' affected')
   if (change.tunnels) a.push('+' + markers(change.tunnels, 'underpass', 'underpasses'))
-  if (change.sensitive.length) a.push('+' + markers(change.sensitive.length, 'sensitive block'))
-  if (change.limits.length) a.push('+' + markers(change.limits.length, 'height review'))
+  if (change.acquired.length)
+    a.push(
+      markers(change.acquired.length, 'building') +
+        ' displaced' +
+        (change.homes.length ? ' (' + change.homes.length + ' residential)' : ''),
+    )
+  if (change.exposedHomes.length)
+    a.push('+' + markers(change.exposedHomes.length, 'residential lot') + ' under flight paths')
+  if (change.reduced.length) a.push('+' + markers(change.reduced.length, 'roof limit'))
   return a.length ? a.join(' · ') : 'Within the existing airport boundary'
 }
 let draft

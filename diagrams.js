@@ -90,12 +90,21 @@ export function diagram(after, before = null) {
 export function describeChange(change) {
   const parts = []
   for (const [items, noun] of [
-    [change.parcels, 'parcel'],
-    [change.sensitive, 'residential block'],
+    [change.parcels, 'block'],
+    [change.homes, 'home'],
+    [change.exposedHomes, 'new overflight'],
+    [change.reduced, 'roof limit'],
     [change.tunnels, 'underpass'],
   ]) {
     const n = Array.isArray(items) ? items.length : items
-    if (n) parts.push(n + ' ' + noun + (n === 1 ? '' : noun === 'underpass' ? 'es' : 's'))
+    if (n)
+      parts.push(
+        n +
+          ' ' +
+          noun +
+          (n === 1 ? '' : noun === 'underpass' ? 'es' : 's') +
+          (noun === 'home' ? ' displaced' : ''),
+      )
   }
   return parts.join(' · ')
 }

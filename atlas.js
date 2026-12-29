@@ -62,6 +62,10 @@ function paint(master, layer, previous, live) {
             : '#ccdfce'
       shape(path(b.boundary) + 'Z', hue, 1.3, hue + (acquired ? '69' : '2e'))
     }
+    for (const plot of master.acquired) {
+      shape(path(plot.polygon) + 'Z', '#ff7d60', 1.4, '#ff725878')
+      shape(path([plot.polygon[0], plot.polygon[2]]), '#ffd2be', 1)
+    }
     if (!live)
       for (const b of affected) {
         if (footprint.owns(city.world((b.x + b.u) / 2, (b.z + b.v) / 2))) continue
@@ -76,13 +80,15 @@ function paint(master, layer, previous, live) {
   if (layer === 'air') {
     for (const b of new Set([...heightRisks, ...sensitive])) {
       const hue = sensitive.includes(b) ? '#ff8967' : '#cfadff'
-      shape(path(b.boundary) + 'Z', hue, 1.6, hue + '74')
+      shape(path(b.boundary) + 'Z', hue, 1.1, hue + '21')
     }
     for (const z of zones) {
       const hue = z.outbound ? '#ffda65' : '#62fff5'
       shape(path(z.polygon) + 'Z', hue, 1.8, hue + '5b', '9 3')
       shape(path([z.start, z.end]), hue, 1.6, 'none', '4 5')
     }
+    for (const plot of master.exposedHomes) shape(path(plot.polygon) + 'Z', '#ff9268', 1.5, '#f9754c99')
+    for (const plot of master.heightLimited) shape(path(plot.polygon) + 'Z', '#d7aeff', 1.8, '#ac75ed97')
     for (const at of homes) {
       const [x, y] = coordinate(at)
       svg += '<circle cx="' + x + '" cy="' + y + '" r="7" stroke="#ff6354" stroke-width="2.5" fill="none"/>'
@@ -176,14 +182,15 @@ export function legend(master, layer) {
     return (
       item('#62fff5', 'Arrival') +
       item('#ffda65', 'Departure') +
-      item('#ff8967', master.sensitive.length + ' sensitive blocks') +
-      item('#cfadff', master.heightRisks.length + ' height reviews')
+      item('#ff8967', master.exposedHomes.length + ' residential lots') +
+      item('#cfadff', master.heightLimited.length + ' roof limits')
     )
   if (layer === 'land')
     return (
       item('#71ecd3', 'Residential') +
       item('#bca5ff', 'Industrial') +
       item('#ffba60', master.affected.length + ' affected blocks') +
+      item('#ff7d60', master.acquired.length + ' displaced') +
       item('#82fff3', master.tunnels.length + ' underpasses')
     )
   return (

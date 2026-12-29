@@ -1,3 +1,5 @@
+import { parcel } from './lots.js'
+import { rect, overlap } from './geometry.js'
 import { planCity } from './zoning.js'
 
 // Keep the original survey independent of vote order. Acquiring an unrelated
@@ -18,6 +20,7 @@ export function surveySites(city, sizes) {
       // Score the build-out, including a reserved extra wide stand. Demolition
       // and street costs are based on the area actually taken from each parcel.
       const impacts = []
+      const buildout = rect((left + right) / 2, 12.72 * sign, total + 0.6, 4.48)
       let cost = 0
       for (const b of city.blocks) {
         const w = Math.min(right + 0.3, b.u) - Math.max(left - 0.3, b.x)
@@ -25,8 +28,9 @@ export function surveySites(city, sizes) {
           Math.min(z * sign + 0.92, sign === 1 ? b.v : -b.z) - Math.max(10.48, sign === 1 ? b.z : -b.v)
         if (w <= 0 || d <= 0) continue
         const loss = w * d
-        impacts.push({ id: b.id, use: b.use, area: rounded(loss) })
-        cost += loss * (weight[b.use] ?? 1.8) + 2.7
+        const acquired = parcel(city, b).lots.filter((lot) => overlap(buildout, lot.polygon))
+        impacts.push({ id: b.id, use: b.use, area: rounded(loss), buildings: acquired.length })
+        cost += loss * (weight[b.use] ?? 1.8) + 2.7 + acquired.length * (b.residential ? 4 : 2)
       }
       // Stay near the west spine and favor an unobstructed taxi throat.
       cost += (left + 9.4) * 1.7 + (sign === 1 ? 3 : 0)

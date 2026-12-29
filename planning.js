@@ -1,3 +1,4 @@
+import { parcel } from './lots.js'
 import { planCity } from './zoning.js'
 import { streetCrossings } from './land.js'
 import { airfield } from './airfield.js'
@@ -38,7 +39,8 @@ export function heightCap(zone, at, margin = 0) {
   const along = dot(delta, zone.heading)
   if (along < -margin || along > zone.reach + margin) return Infinity
   const side = Math.abs(dot(delta, normal(zone.heading)))
-  if (side > zone.half + Math.max(0, along) * zone.spread + margin) return Infinity
+  if (side > zone.half + Math.max(0, along) * zone.spread + margin * Math.hypot(1, zone.spread))
+    return Infinity
   return 0.52 + Math.max(0, along - margin) * (zone.outbound ? 0.21 : 0.162)
 }
 
@@ -46,30 +48,57 @@ export function coordinateCity(plan, city) {
   const footprint = plan.footprint
   const zones = plan.runways.flatMap(envelopes)
   const tunnels = streetCrossings(city, footprint)
+  const plots = [],
+    acquired = [],
+    heightLimited = [],
+    exposedHomes = [],
+    buildings = []
+  for (const zone of zones) zone.neighbors = []
   const protectedBlocks = [],
     affected = [],
     sensitive = [],
     heightRisks = []
   for (const block of city.blocks) {
-    if (plan.land.some((lot) => overlap(lot.polygon, block.boundary))) affected.push(block)
+    if (footprint.intersects(block.boundary)) affected.push(block)
     const hits = zones.filter((zone) => overlap(zone.polygon, block.boundary))
-    if (hits.length) {
-      protectedBlocks.push(block)
-      if (block.residential) sensitive.push(block)
-      if (hits.some((h) => block.boundary.some((p) => heightCap(h, p) < block.height)))
-        heightRisks.push(block)
+    if (hits.length) protectedBlocks.push(block)
+    let exposed = false,
+      limited = false
+    for (const plot of parcel(city, block).lots) {
+      plots.push(plot)
+      if (footprint.intersects(plot.polygon)) {
+        acquired.push(plot)
+        continue
+      }
+      const intrusions = zones.filter(
+        (z) => heightCap(z, plot.at, plot.radius) !== Infinity && overlap(z.polygon, plot.polygon),
+      )
+      const cap = Math.min(...intrusions.map((z) => heightCap(z, plot.at, plot.radius)))
+      const style = plot.style === 2 && cap < 1.35 ? 1 : plot.style
+      const roof = style === 2 ? 0.72 : style === 0 ? 0.23 : 0.27
+      const h = Math.min(plot.height, cap - roof)
+      const mast = plot.mast && style === 2 && h + 0.8 <= cap
+      if (h < plot.height || style !== plot.style || (plot.mast && !mast)) {
+        limited = true
+        heightLimited.push(plot)
+      }
+      if (h < 0.21) continue
+      const building = { plot, h, style, mast, top: h + (mast ? 0.8 : roof), cap }
+      buildings.push(building)
+      if (plot.residential && intrusions.length) {
+        exposed = true
+        exposedHomes.push(plot)
+        for (const zone of intrusions) zone.neighbors.push(plot)
+      }
     }
+    if (exposed) sensitive.push(block)
+    if (limited) heightRisks.push(block)
   }
   // An explicit city permit is allowed to override the normal building cap
   // in exchange for the loss of one approach. Existing homes remain protected.
   const tower = city.blocks.find((b) => b.use === 'casino')
   const obstacle = tower ? { id: tower.id, at: [-19, city.side * 10], height: 4.1, side: city.side } : null
-  const noise = city.blocks.find((b) => b.use === 'estates')
-  const homes = noise
-    ? [-1, 1].flatMap((sign) =>
-        Array.from({ length: 3 }, (_, i) => [noise.x + 1.15 + i * 1.22, 0.65 + sign * 1.52]),
-      )
-    : []
+  const homes = buildings.filter((b) => b.plot.use === 'estates').map((b) => b.plot.at)
   const exposed = zones.filter((z) => homes.some((p) => inside(p, z.polygon)))
   const arrivalNoise = exposed.filter((z) => !z.outbound).map((z) => z.runway)
   const departureNoise = exposed.filter((z) => z.outbound).map((z) => z.runway)
@@ -98,6 +127,11 @@ export function coordinateCity(plan, city) {
     footprint,
     zones,
     affected,
+    plots,
+    acquired,
+    heightLimited,
+    exposedHomes,
+    buildings,
     tunnels,
     protectedBlocks,
     sensitive,
@@ -126,6 +160,7 @@ export function difference(before, after) {
   const a = before.plan,
     b = after.plan
   const parcels = fresh(after.affected, before.affected)
+  const acquired = fresh(after.acquired, before.acquired)
   return {
     area: Math.round((after.footprint.area - before.footprint.area) * 10) / 10,
     stands: fresh(b.stands, a.stands),
@@ -133,6 +168,10 @@ export function difference(before, after) {
     lanes: fresh(b.lanes, a.lanes),
     links: fresh(b.links, a.links),
     parcels,
+    acquired,
+    homes: acquired.filter((l) => l.residential),
+    exposedHomes: fresh(after.exposedHomes, before.exposedHomes),
+    reduced: fresh(after.heightLimited, before.heightLimited),
     sensitive: fresh(after.sensitive, before.sensitive),
     limits: fresh(after.heightRisks, before.heightRisks),
     districts: [...new Set(parcels.map((p) => p.use))],

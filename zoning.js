@@ -90,5 +90,5 @@ export function planCity(seed,deal=''){
  const quay=[[11,-7],[23.5,-7],[23.5,7],[11,7]]
  const haul=quay.flatMap((a,i)=>line(a,quay[(i+1)%4]).slice(0,-1))
  const zoneAt=(x,z)=>blocks.find(b=>x>=b.x&&x<b.u&&z>=b.z&&z<b.v)?.use
- return {side,core,world,line,blocks,streets,loops,haul,zoneAt}
+ return {seed,side,core,world,line,blocks,streets,loops,haul,zoneAt}
 }
