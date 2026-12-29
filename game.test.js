@@ -6,7 +6,7 @@ import {once} from 'node:events'
 import WebSocket from 'ws'
 
 test('a completed shift opens the board and changes the same airport',()=>{
- for(const seed of [0,1])for(const deal of ['casino','cargo']){
+ for(const seed of [0,1])for(const deal of ['casino','cargo','express']){
  const s=fresh(seed),p=s.planes[0]
  assert.equal(command(s,p.id,'route',1,-district(seed)),undefined)
  assert.equal(s.phase,'ready')
@@ -124,4 +124,24 @@ test('solo can complete both shifts with either contract and no clock shortcuts'
  assert.ok(s.lives>0)
  assert.ok(s.score>=500)
  }
+})
+test('a drawn path survives clearance, and taxi selection uses the expanded junction',()=>{
+ const s=fresh(22),p=s.planes[0]
+ assert.match(command(s,p.id,'draw',1,[[Infinity,1]]),/Invalid/)
+ const path=[[-26,-8],[-22,-6]]
+ command(s,p.id,'draw',1,path)
+ command(s,p.id,'clear',1,-1)
+ assert.deepEqual(p.path,path)
+ for(let i=0;i<300;i++)tick(s,.1)
+ assert.equal(p.state,'At gate')
+ s.phase='vote'
+ startNextShift(s,['express','express','cargo'])
+ for(let i=0;i<3;i++){
+ command(s,p.id,'service',1)
+ for(let j=0;j<31;j++)tick(s,.1)
+ }
+ command(s,p.id,'taxi',1,true)
+ command(s,p.id,'clear',1)
+ assert.equal(p.track.at(-1)[0],-2)
+ assert.equal(p.duration,5)
 })

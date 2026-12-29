@@ -14,17 +14,17 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | --- | --- | --- |
 | Rooms | Create a room, join by code or link, see the crew, pass a flight and leave. The server assigns unique six-character codes and caps each room at five. | Public hosting, reconnect grace period and better handling of expired invites |
 | Simulation | Server runs each airport independently at 10 ticks per second. Two two-minute shifts share aircraft, equipment, score and lives. Planning an approach does not start the clock. Pause, lives, score and restart are shared. | Tune demand for solo and larger crews. Resolve stale selections after flights leave. |
-| Airport | Seeded city blocks and skyline, one runway, three or four gates, five active aircraft at most, dynamic urban traffic and a tower | Taxiway occupancy, runway direction switches and ground conflict detection |
-| Approach | Select North or South, preview the approach, click a gate to reserve it, hold to conserve fuel at higher altitude, land or divert. Aircraft have different fuel and landing times. Heavy traffic leaves a six-second wake. | Draw routes, enforce separation and add go-arounds |
+| Airport | Seeded city blocks and skyline, one runway, seeded turnoffs, three or four gates, five active aircraft at most, dynamic urban traffic and a tower | Taxiway occupancy, runway direction switches and ground conflict detection |
+| Approach | Select North or South, preview the approach, click a gate to reserve it, hold to conserve fuel at higher altitude, land or divert. Aircraft have different fuel and landing times. Heavy traffic leaves a six-second wake. | Enforce separation and add go-arounds |
 | Ramp | A parked plane needs Bags, Fuel and Tug in order. Each job uses one shared resource of its type for three seconds, or 1.5 after the casino deal. Any teammate can dispatch the next job. | **Progress bars are temporary.** Replace them with animated baggage trains, workers tossing suitcases, hose connections, spray, tugs and pushback. Add drag assignments, service crossings and debris recovery. |
-| Board | After the first shift, play freezes until everyone votes or 15 seconds elapse. Cargo adds gate D and heavy traffic. Casino closes the downtown route and halves service time. Ties favor Casino. | More trade-offs that physically change the airport, plus a summary of the winning vote |
+| Board | After the first shift, play freezes until everyone votes or 15 seconds elapse. Cargo adds gate D and heavy traffic. Casino closes the downtown route and halves service time. Express relocates the inner taxi spur and shortens arrival intervals. Three symbolic plans show the choices. The leftmost tied plan wins. | More trade-offs that physically change the airport, plus a summary of the winning vote |
 | Controls | Visible world-space teammate pointers with selected callsigns, mouse selection, independent wheel zoom, drag pan, double-click reset, arrow-key selection, 1/2/3 actions, shared Space pause, help and sound toggle | More visible camera hints, remapping, motion and contrast options |
 | Rendering | WebGL 2, instanced city blocks, 320 shader-animated cars, cached aircraft models, soft altitude shadows, optional low graphics and a draw counter | Profile sustained frame rate on real laptops and review the production bundle warning |
 
 ## Current foundation and gaps
 
-- The seed determines parcel contents and which approach faces downtown. The runway and street grid still use fixed templates. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
-- Routing starts with two fixes and direct gate assignment. Taxi movements follow predefined lanes. Launch waits for inbound taxi traffic. There is no drawn path, per-segment reservation, wind or collision model yet.
+- The seed determines parcel contents and which approach faces downtown. Irregular Voronoi cells define roads and rotated building plots. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
+- Drag an airplane to sketch up to ten approach samples or choose a preset. A spline joins final. Departure strokes snap to one of two legal taxi routes. Inbound taxiing follows the seeded exit. There is no segment reservation, wind or collision model yet.
 - The first measured 1366×768 opening scene used 17 draws for three aircraft, the city, route preview and traffic. The 320 cars share one GPU draw and never enter room snapshots. This is a rendering workload, not 320 independently simulated aircraft. The browser check requires fewer than 30 opening draws. Real-device frame-time profiling remains open.
 - Add visible cursor actions for route editing, a ping and explicit transfer acknowledgement. Current cursors show position and selected flight.
 
@@ -37,6 +37,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Added shared baggage, fuel and pushback vehicles, service progress, departure checks and a timed board vote. | Simulation checks cover equipment contention. Two browsers alternated service steps and launched a flight. |
 | 2026-12-29 | Added the room lobby, server-generated codes, invalid-room handling, a leave action and isolation checks. | Server checks cover two concurrent airports, five-player capacity, a rejected sixth player and invalid codes. |
 | 2026-12-29 | Compiled both original briefs and replaced the island with the first seeded metro layout. Added route and gate choice, shared map cursors, ambient traffic, and two linked shifts. | Simulation tests cover both district orientations and both contracts. The solo simulation plays two full shifts under each contract. |
+| 2026-12-29 | Expanded the camera footprint, animated idle circuits, added drawn approaches, seeded turnoffs, street-following cars, compact desktop controls and three development previews. | Two-browser co-op passed. A scripted browser fixture exercised both gestures and the express vote. Sample opening view used 17 draws and 83,766 triangles. |
 
 ## Verification and limits
 
@@ -69,7 +70,7 @@ Work in priority order. Check an item only after verifying the stated outcome. T
 
 ### 3 · Coordination and controls
 
-- [ ] Prototype drag-to-dispatch vehicles and drawn holding paths with server validation and keyboard alternatives.
+- [ ] Prototype drag-to-dispatch vehicles and custom holding loops with server validation and keyboard alternatives.
 - [ ] Test optional Approach, Tower, Ramp and Ops stations. Provide useful overlays and handoff requests while keeping every shift playable solo.
 - [ ] Show fuel, service progress, wake and hazards near the affected aircraft or pavement. Check readability with all five aircraft active.
 
