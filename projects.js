@@ -148,6 +148,13 @@ export const projects = {
     benefit: 'City funding halves gate service times.',
     cost: 'A new tower closes the downtown approach.',
   },
+  council: {
+    name: 'Quiet skies pact',
+    group: 'City',
+    benefit: 'Earn 20 for each jet movement clear of residential lots.',
+    cost: 'Every third report from the same block costs 60. Check both ends of each runway.',
+    needs: ['parallel'],
+  },
   estates: {
     name: 'Mayor’s garden homes',
     group: 'City',
@@ -186,7 +193,7 @@ export function optionsFor(seed, ids, round = 1) {
   const groups = [
     ['north', 'south', 'cargo', 'east', 'remote', 'pier', 'wide', 'transfer', 'district', 'gallery'],
     ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
-    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave'],
+    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave', 'council'],
   ]
   for (const [index, group] of groups.entries()) {
     const pool = group.filter((id) => legal.includes(id))

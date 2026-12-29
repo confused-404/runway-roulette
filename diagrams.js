@@ -71,6 +71,8 @@ export function diagram(after, before = null) {
         '#ff846d',
       )
   }
+  if (p.projects.includes('council'))
+    for (const plot of after.exposedHomes) art += dot(plot.at, 0.39, '#ff9676')
   for (const home of after.homes) art += dot(home, 0.42, '#ff9b86')
   const area = [...p.land.flatMap((l) => l.polygon), ...after.homes]
   if (after.obstacle) area.push(after.obstacle.at)
@@ -149,6 +151,8 @@ export function recap(state) {
       ['Fuel losses', stats.lost],
       ['De-iced', stats.treated],
       ['Noise fines', stats.fines],
+      ['Reports', stats.reports ?? 0],
+      ['Quiet bonuses', stats.quiet ?? 0],
     ]
       .map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>')
       .join('') +

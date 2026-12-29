@@ -1,3 +1,4 @@
+import { communityImpact, settleImpact } from './community.js'
 import { CurvePath, CubicBezierCurve3, Vector3 } from 'three'
 import { airfield, aircraftSize, mainId, standBy, stripBy, onStrip, runwayFits } from './airfield.js'
 import { available, history, has, projects, optionsFor } from './projects.js'
@@ -146,7 +147,7 @@ function waveOff(s, p) {
     'entryAge',
     'gate',
     'travel',
-    'noisy',
+    'impact',
     'works',
     'wait',
     'padIndex',
@@ -239,11 +240,22 @@ export function fresh(seed = 1, initial = [], shiftCount = 2) {
     next: 18,
     wake: 0,
     wakes: {},
+    letters: {},
     deal: '',
     phase: 'ready',
     notice: '',
     ttl: 0,
-    stats: { landed: 0, launched: 0, lost: 0, diverted: 0, treated: 0, fines: 0, waveOffs: 0 },
+    stats: {
+      landed: 0,
+      launched: 0,
+      lost: 0,
+      diverted: 0,
+      treated: 0,
+      fines: 0,
+      waveOffs: 0,
+      reports: 0,
+      quiet: 0,
+    },
   }
   airfield(s)
   for (let i = 0; i < 3; i++) spawn(s)
@@ -289,13 +301,11 @@ function clear(s, p, to) {
       Math.min(7, Math.max(0, curve(candidate).getLength() - 43) / 8)
     if (candidate.path && towerConflict(s, candidate))
       return 'Casino tower in path · Redraw or choose a preset'
-    candidate.noisy =
-      aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).arrivalNoise.includes(strip.id)
+    candidate.impact = communityImpact(s, p.kind, strip.id, false)
     candidate.works = has(s, 'repave')
   } else {
     candidate.state = 'Departing'
-    candidate.departureNoise =
-      aircraftSize(p.kind) > 1 && has(s, 'estates') && masterPlan(s).departureNoise.includes(strip.id)
+    candidate.impact = communityImpact(s, p.kind, strip.id, true)
     candidate.duration = path.taxiTime + path.dwell + 4
   }
   const error = conflict(s, candidate)
@@ -402,8 +412,11 @@ export function command(s, id, action, who, to) {
   s.phase = 'live'
 }
 function award(s, p, points, reason = '') {
+  const civic = settleImpact(s, p.impact)
+  points += civic.points
+  delete p.impact
   s.score += points
-  s.notice = p.id + '  +' + points + reason
+  s.notice = p.id + '  +' + points + reason + civic.label
   s.ttl = 2
   if (p.kind === 4) {
     s.wakes[p.runway] = 6
@@ -455,13 +468,7 @@ export function tick(s, dt) {
       p.state = 'Taxiing'
       p.age = 0
       s.stats.landed++
-      if (p.noisy) s.stats.fines += 40
-      award(
-        s,
-        p,
-        (p.kind === 4 ? 200 : 100) + (p.works ? 25 : 0) - (p.noisy ? 40 : 0),
-        (p.works ? ' · works bonus' : '') + (p.noisy ? ' · −40 noise' : ''),
-      )
+      award(s, p, (p.kind === 4 ? 200 : 100) + (p.works ? 25 : 0), p.works ? ' · works bonus' : '')
     } else if (p.state === 'Taxiing' && p.age >= p.travel) {
       p.state = 'At gate'
       p.age = 0
@@ -473,13 +480,7 @@ export function tick(s, dt) {
     } else if (p.state === 'Departing' && p.age >= p.duration) {
       s.stats.launched++
       if (p.wait) s.stats.treated++
-      if (p.departureNoise) s.stats.fines += 40
-      award(
-        s,
-        p,
-        (p.wait ? 125 : 75) - (p.departureNoise ? 40 : 0),
-        (p.wait ? ' · winter bonus' : '') + (p.departureNoise ? ' · −40 noise' : ''),
-      )
+      award(s, p, p.wait ? 125 : 75, p.wait ? ' · winter bonus' : '')
       return false
     }
     return true

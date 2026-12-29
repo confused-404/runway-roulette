@@ -8,6 +8,7 @@ import {airfield,stripBy,classes,aircraftSize,portalsFor} from './airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
 import {drawAtlas,legend,layers} from './atlas.js'
+import {communityLabel,communityImpact} from './community.js'
 import {masterPlan} from './planning.js'
 import {voteCard,recap} from './diagrams.js'
 import {dist,coordinate} from './geometry.js'
@@ -135,9 +136,10 @@ function updateMap(s,p,active){
  el.classList.toggle('chosen',p?.runway===r.id)
  const used=s.planes.find(a=>a.runway===r.id&&['Landing','Departing'].includes(a.state))
  const blocked=s.planes.find(a=>r.conflicts.includes(a.runway)&&['Landing','Departing'].includes(a.state))
- const info=used?.id||(blocked?'Crossing':s.wakes[r.id]>0?'Wake '+Math.ceil(s.wakes[r.id]):classes[r.size])
+ const noise=!el.disabled?communityLabel(s,communityImpact(s,p.kind,r.id,p.state==='At gate')):''
+ const info=used?.id||(blocked?'Crossing':s.wakes[r.id]>0?'Wake '+Math.ceil(s.wakes[r.id]):noise||classes[r.size])
  el.querySelector('small').textContent=info
- el.classList.toggle('locked',!!(used||blocked||s.wakes[r.id]))
+ el.classList.toggle('locked',!!(used||blocked||s.wakes[r.id]||noise.startsWith('−')))
  el.title='Up to '+classes[r.size]+' · '+r.length.toFixed(1)+' map units'
  }
  routes.forEach((el,i)=>{

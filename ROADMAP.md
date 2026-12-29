@@ -48,6 +48,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Built westbound entries for 27R, 27L and 02 plus an Alpha resurfacing project that requires a bypass. Added directional noise fines. | Verified all three reversed runways from final to departure, an in-flight change of operating plan, detours around a real closure and departure-specific fines near homes. |
 | 2026-12-29 | Promoted city lots, dimensions and roof heights into the shared plan. Site selection, the board and both map layers now use specific displaced buildings and exposed homes. | Across six cities, every retained building cleared the acquired footprint without any lot relocation. Fourteen more cities passed rendered-height checks at every roof corner. Rechecked the workshop and two-browser room. |
 | 2026-12-29 | Added a controller go-around before touchdown, smooth climb to holding, fuel cost, tower collision checks on drawn paths and automatic wave-off for an obstructed approach after a vote. | All 41 tests passed. A Chromium flight on 27R went around, released its gate and rejoined for 27L. |
+| 2026-12-29 | Added a Quiet skies pact. Each jet movement can earn a quiet bonus or generate a report from the most exposed residential block. A third report incurs a fine. | Tests covered stacked estate rules, quiet movements, physical residential lots and aborted approaches. |
 
 ## Verification and limits
 

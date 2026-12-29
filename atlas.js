@@ -28,7 +28,7 @@ function tag(at, text, kind = '', height = 0, bg = '') {
     '</span>'
   )
 }
-function paint(master, layer, previous, live) {
+function paint(master, layer, previous, live, letters) {
   const { plan, footprint, zones, tunnels, homes, obstacle, affected, sensitive, heightRisks, city } = master
   const gold = '#ffdd54',
     cyan = '#82fff3'
@@ -89,6 +89,10 @@ function paint(master, layer, previous, live) {
     }
     for (const plot of master.exposedHomes) shape(path(plot.polygon) + 'Z', '#ff9268', 1.5, '#f9754c99')
     for (const plot of master.heightLimited) shape(path(plot.polygon) + 'Z', '#d7aeff', 1.8, '#ac75ed97')
+    for (const [id, n] of Object.entries(letters ?? {})) {
+      const building = master.exposedHomes.find((l) => l.blockId === id)
+      if (building && n % 3) labels += tag(building.at, (n % 3) + '/3 reports', 'warning', 0.7)
+    }
     for (const at of homes) {
       const [x, y] = coordinate(at)
       svg += '<circle cx="' + x + '" cy="' + y + '" r="7" stroke="#ff6354" stroke-width="2.5" fill="none"/>'
@@ -171,10 +175,12 @@ function paint(master, layer, previous, live) {
   return '<svg>' + svg + '</svg>' + labels
 }
 export function drawAtlas(state, layer, previous = null, live = false) {
-  const key = layer ? [cameraVersion(), airfield(state).key, layer, previous?.plan.key, live].join(';') : ''
+  const key = layer
+    ? [cameraVersion(), airfield(state).key, layer, previous?.plan.key, live, state.stats?.reports].join(';')
+    : ''
   if (key === cached) return
   cached = key
-  overlay.innerHTML = layer ? paint(masterPlan(state), layer, previous, live) : ''
+  overlay.innerHTML = layer ? paint(masterPlan(state), layer, previous, live, state.letters) : ''
 }
 export function legend(master, layer) {
   const item = (color, text) => '<span><i style="background:' + color + '"></i>' + text + '</span>'

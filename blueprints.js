@@ -13,7 +13,7 @@ export const blueprints = {
   city: { title: 'City squeeze', ids: ['estates', 'casino', 'north', 'east', 'long', 'parallel'] },
   river: {
     title: 'River approach',
-    ids: ['parallel', 'south', 'long', 'bypass', 'repave', 'westbound', 'estates', 'crosswind'],
+    ids: ['parallel', 'south', 'long', 'bypass', 'repave', 'westbound', 'estates', 'crosswind', 'council'],
   },
   metropolis: {
     title: 'Metro gateway',

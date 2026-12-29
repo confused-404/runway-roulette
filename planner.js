@@ -228,6 +228,7 @@ export function openWorkshop(back, launch) {
   function select(id) {
     const first = !key
     key = id === key ? null : id
+    if (key && projects[key].group === 'City') layer = 'air'
     if (first === !!key || key === 'district' || draft.state.projects.includes('district')) configureView(fit)
     publish()
   }
