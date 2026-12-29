@@ -23,8 +23,8 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 
 ## Current foundation and gaps
 
-- The seed determines parcel contents and which approach faces downtown. Irregular Voronoi cells define roads and rotated building plots. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
-- Drag an airplane to sketch up to ten approach samples or choose a preset. A spline joins final. Departure strokes snap to one of two legal taxi routes. Inbound taxiing follows the seeded exit. There is no segment reservation, wind or collision model yet.
+- The seed determines parcel contents and which approach faces downtown. A continuous coordinate field bends linked arterial roads, neighborhood streets and lots along a river. Bridges, parks, residential blocks, industrial yards and downtown towers share this layout. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
+- Drag an airplane to sketch up to ten approach samples or choose a preset. A live, outlined cubic Bézier preview uses the same geometry as the aircraft. A stroke simplifier discards small hand movements and preserves turns. Departure strokes snap to one of two legal taxi routes. Inbound taxiing follows the seeded exit. There is no segment reservation, wind or collision model yet.
 - The first measured 1366×768 opening scene used 17 draws for three aircraft, the city, route preview and traffic. The 320 cars share one GPU draw and never enter room snapshots. This is a rendering workload, not 320 independently simulated aircraft. The browser check requires fewer than 30 opening draws. Real-device frame-time profiling remains open.
 - Add visible cursor actions for route editing, a ping and explicit transfer acknowledgement. Current cursors show position and selected flight.
 
@@ -38,6 +38,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Added the room lobby, server-generated codes, invalid-room handling, a leave action and isolation checks. | Server checks cover two concurrent airports, five-player capacity, a rejected sixth player and invalid codes. |
 | 2026-12-29 | Compiled both original briefs and replaced the island with the first seeded metro layout. Added route and gate choice, shared map cursors, ambient traffic, and two linked shifts. | Simulation tests cover both district orientations and both contracts. The solo simulation plays two full shifts under each contract. |
 | 2026-12-29 | Expanded the camera footprint, animated idle circuits, added drawn approaches, seeded turnoffs, street-following cars, compact desktop controls and three development previews. | Two-browser co-op passed. A scripted browser fixture exercised both gestures and the express vote. Sample opening view used 17 draws and 83,766 triangles. |
+| 2026-12-29 | Replaced Voronoi streets with curved districts and a river corridor. Added live Bézier correction, automatic final alignment and direction markers. | Seven tests passed, including tangent continuity and preview agreement. Browser gesture and room tests passed. An opening river layout measured 17 draws and roughly 119k triangles. |
 
 ## Verification and limits
 

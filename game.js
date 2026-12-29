@@ -141,7 +141,12 @@ export function curve(p){
  if(p.start&&cache.has(p))return cache.get(p)
  const start=p.start||position(p),a=(p.entryAge??p.age)*.47+p.slot
  const nodes=[new Vector3(...start)]
- const via=p.path?.map(([x,z])=>[x,3.6,z])||[fix(p.seed,p.route)]
+ const entry=fix(p.seed,p.route)
+ const via=p.path?.map(([x,z])=>[x,3.6,z])||[entry]
+ if(!p.path&&start[0]<-15){
+ // Move the entry west as the orbit nears the marker, leaving room to turn.
+ via[0]=[-19-Math.min(8,(-15-start[0])*1.5),3,entry[2]]
+ }
  const join=new Vector3(-18,2,.65)
  for(const v of via){
  const q=new Vector3(...v)
@@ -149,12 +154,25 @@ export function curve(p){
  }
  // Avoid a hairpin when a stroke ends on the runway itself.
  if(nodes.length>1&&nodes.at(-1).x>-18&&Math.abs(nodes.at(-1).z-.65)<3)nodes.pop()
- if(nodes.at(-1).x>-17||nodes.length===1)nodes.push(new Vector3(-23,2.9,p.route*5+.65))
+ if(nodes.at(-1).x>-21)nodes.push(new Vector3(-24,2.9,p.route*4.5+.65))
+ // Round sudden direction reversals by moving the corner onto its inside arc.
+ for(let i=1;i<nodes.length-1;i++){
+ const q=nodes[i],left=nodes[i-1].clone().sub(q),right=nodes[i+1].clone().sub(q)
+ const cut=Math.min(3,left.length()*.35,right.length()*.35)
+ const bend=left.normalize().dot(right.normalize())
+ if(bend>.1)q.addScaledVector(left,cut*bend*.5).addScaledVector(right,cut*bend*.5)
+ }
  nodes.push(join,new Vector3(-8,.38,.65))
  const tangents=nodes.map((q,i)=>{
- if(!i)return new Vector3(6.2*Math.cos(a),0,-4.7*Math.sin(a)).normalize()
+ if(!i){
+ const heading=new Vector3(6.2*Math.cos(a),0,-4.7*Math.sin(a)).normalize()
+ return nodes[1].clone().sub(q).normalize().lerp(heading,.28).normalize()
+ }
  if(i>=nodes.length-2)return new Vector3(1,-.162,0).normalize()
- return nodes[i+1].clone().sub(nodes[i-1]).normalize()
+ const incoming=q.clone().sub(nodes[i-1]).normalize(),outgoing=nodes[i+1].clone().sub(q).normalize()
+ const bisector=incoming.clone().add(outgoing)
+ if(bisector.length()<.5)return new Vector3(-1,0,0)
+ return bisector.normalize()
  })
  const c=new CurvePath()
  for(let i=1;i<nodes.length;i++){

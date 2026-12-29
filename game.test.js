@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fresh,tick,command,startNextShift,gates,district} from './game.js'
+import {curve,simplify,approach,fresh,tick,command,startNextShift,gates,district} from './game.js'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import WebSocket from 'ws'
@@ -144,4 +144,22 @@ test('a drawn path survives clearance, and taxi selection uses the expanded junc
  command(s,p.id,'clear',1)
  assert.equal(p.track.at(-1)[0],-2)
  assert.equal(p.duration,5)
+})
+test('route simplification rejects small wiggles, retains turns and always joins final',()=>{
+ const stroke=Array.from({length:101},(_,i)=>[i,Math.sin(i)*.2])
+ assert.deepEqual(simplify(stroke),[stroke.at(-1)])
+ assert.deepEqual(simplify([[0,0],[5,5],[10,0]]),[[5,5],[10,0]])
+ for(let t=0;t<14;t+=.5){
+ const s=fresh(12),p=s.planes[0]
+ tick(s,t)
+ if(t>7)command(s,p.id,'draw',1,[[-29,-8],[-22,-6]])
+ const before=curve(p).getPoint(.5)
+ command(s,p.id,'clear',1)
+ assert.ok(before.distanceTo(curve(p).getPoint(.5))<1e-6)
+ assert.deepEqual(approach(p,1),[-8,.38,.65])
+ const segments=curve(p).curves
+ for(let i=1;i<segments.length;i++){
+ assert.ok(segments[i-1].getTangent(1).dot(segments[i].getTangent(0))>.999)
+ }
+ }
 })

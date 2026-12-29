@@ -61,3 +61,9 @@ Mix a 90-knot student with a 250-knot business jet. Offer wider vectors or short
 ## Rendering and networking contract
 
 Keep the simulation authoritative per room. Transmit compact commands, seeds, changed rules and time, never a network update per decorative car. Interpolate motion locally. Batch static districts and instance repeated silhouettes, pool moving objects, reuse materials and buffers, cull distant detail and avoid hundreds of DOM labels or shadow passes. Keep high-detail animation near the action. Benchmark hundreds of moving objects separately from hundreds of simulated flights. Track frame time, draw calls, triangle count, memory growth and network load on actual laptops before claiming a performance target. Aim for 60 fps at 1080p with a lower-detail fallback.
+
+## Street and route implementation notes
+
+Nearby streets share direction, guided by the river and airport. Main roads define district edges. Shorter streets divide individual bands into blocks. Apply the same smooth coordinate transform to street ribbons, lots and traffic paths. This is a simplified adaptation of the shared direction field idea in [Chen et al., Interactive Procedural Street Modeling](https://www.research-collection.ethz.ch/entities/publication/77cf7b2f-dd0e-4d9a-9e1e-cbba291e432a).
+
+For flight drawing, preserve deliberate changes of direction, reject small deviations and fit cubic segments with shared tangent directions. The runway fixes the last tangent. [Schneider’s digitized curve fitting work](https://lhf.impa.br/cursos/tmg/Schneider-1990.pdf) informed the tangent approach. The game uses bounded simplification and distance-based handles for live feedback. The SVG preview projects the same control points the simulation samples.
