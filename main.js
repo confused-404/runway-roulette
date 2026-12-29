@@ -2,15 +2,15 @@ import '@fontsource/lilita-one/latin-400.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
-import {render,ground,screen} from './scene.js'
+import {render,ground,screen,cameraVersion} from './scene.js'
 import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor} from './game.js'
 import {airfield,stripBy,classes,aircraftSize,runwayFits} from './airfield.js'
-import {compatibleRunways,chosenRunway,dispatchPlan,gateReason,treating,freeStands} from './movement.js'
+import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
 import {drawAtlas,legend,layers} from './atlas.js'
 import {masterPlan} from './planning.js'
 import {voteCard,recap} from './diagrams.js'
-import {dist} from './geometry.js'
+import {dist,coordinate} from './geometry.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -61,6 +61,11 @@ function update(){
  const active=p&&['Inbound','Holding'].includes(p.state),launch=p?.state==='At gate'
  const job=launch&&services[p.step]
  $('clear').querySelector('span').textContent=job?(p.remaining?Math.ceil(p.remaining)+'s':job):launch?'Launch':'Land'
+ if(active&&p.taxi){
+  $('clear').querySelector('span').textContent='Land · '+p.taxi.gate
+  $('type').textContent=types[p.kind][0]+' · Via gate '+p.taxi.gate
+ }
+ $('reset-taxi').hidden=!p?.taxi
  $('clear').disabled=(!active&&!launch)||!!p?.remaining
  $('hold').disabled=!active||p.state==='Holding'
  $('divert').disabled=!active
@@ -105,7 +110,13 @@ function updateMap(s,p,active){
  for(const el of stands.values()){pins.splice(pins.indexOf(el),1);el.remove()}
  stands.clear()
  for(const g of plan.stands){
- const el=pin('stand','Gate '+g.id,()=>send('clear',selected,g.id))
+ const el=pin('stand','Gate '+g.id,e=>{
+ if(e.detail&&el.dragEnd&&performance.now()-el.dragEnd<300){el.dragEnd=0;return}
+ send('clear',selected,g.id)
+ })
+ el.onpointerdown=e=>beginRoute(e,selected,g.id)
+ el.onpointerenter=()=>{hoverGate=g.id}
+ el.onpointerleave=()=>{if(hoverGate===g.id)hoverGate=null}
  el.title=classes[g.size]+' stand · '+g.terminal+' · '+g.role
  el.world=[...g.at,.4]
  el.dataset.size=g.size
@@ -140,6 +151,7 @@ function updateMap(s,p,active){
  for(const g of plan.stands){
  const el=stands.get(g.id)
  el.hidden=!active||!!gateReason(s,p,g)
+ el.classList.toggle('planned',p?.taxi?.gate===g.id)
  }
 }
 function cycleRunway(){
@@ -164,12 +176,43 @@ function showFlight(p){
  for(const {v1,v2,v3} of segments)d+=' C'+[v1,v2,v3].map(project).join(' ')
  showRoute(d)
 }
-function showTaxi(p,short){
- const path=dispatchPlan(state,p,false,p.gate,short)
- showRoute(path?'M'+path.points.map(([x,z])=>screen(x,z,.2).join(' ')).join(' L'):'')
+const groundTrace=document.createElementNS('http://www.w3.org/2000/svg','svg')
+groundTrace.id='ground-trace'
+groundTrace.innerHTML='<path class="outline"/><path class="line"/><path class="flow"/><g/>'
+sketch.before(groundTrace)
+let hoverGate=null,taxiKey='',drawing=false
+function clearTrace(){
+ if(!taxiKey)return
+ taxiKey=''
+ groundTrace.hidden=true
+ groundTrace.style.display='none'
+ $('taxi-eta').hidden=true
 }
-let drawing=false
-function beginRoute(e,id){
+function showTaxi(p,intent,arrival=false,gate=p.gate,sketching=false){
+ const frozen=['Landing','Taxiing','Departing'].includes(p.state)
+ const key=JSON.stringify([activeLayout,p.id,p.runway,p.state,p.short,gate,intent,sketching,cameraVersion()])
+ if(key===taxiKey)return
+ const path=frozen?{points:p.track,taxiTime:p.travel,dwell:p.wait}:dispatchPlan(state,p,arrival,gate,p.short,[],intent)
+ if(!path?.points?.length){clearTrace();return}
+ taxiKey=key
+ const d='M'+path.points.map(([x,z])=>screen(x,z,.2).map(v=>v.toFixed(1)).join(' ')).join(' L')
+ for(const el of groundTrace.querySelectorAll('path'))el.setAttribute('d',d)
+ groundTrace.style.display=''
+ groundTrace.hidden=false
+ const r=chosenRunway(airfield(state),p)
+ const portals=(arrival?r.exits:r.entries.filter(a=>runwayFits(r,aircraftSize(p.kind),a)))
+ groundTrace.lastChild.innerHTML=sketching?portals.map(at=>{
+ const [x,y]=screen(...at,.3)
+ return '<circle cx="'+x+'" cy="'+y+'" r="6" fill="'+(dist(at,path.portal)<.001?'#fff3ca':'#152e42')+'" stroke="#ffd66d" stroke-width="2"/>'
+ }).join(''):''
+ const eta=$('taxi-eta')
+ eta.hidden=frozen
+ if(!frozen){
+ const label=arrival?'Gate '+gate:path.fast?'Inner junction':'Full length'
+ eta.textContent=label+' · '+(path.taxiTime+path.dwell).toFixed(1)+'s taxi'+(path.dwell?' incl. de-ice':'')+(sketching?' · Release to plan':'')
+ }
+}
+function beginRoute(e,id,gate=null){
  const p=state.planes.find(a=>a.id===id)
  if(!p||e.button!==0||!['At gate','Inbound','Holding'].includes(p.state))return
  const el=e.currentTarget,points=[[e.clientX,e.clientY]]
@@ -181,12 +224,14 @@ function beginRoute(e,id){
  drawing=true;points.push([ev.clientX,ev.clientY])
  const current=state.planes.find(a=>a.id===id)
  if(!current)return
- if(p.state==='At gate'){
- const at=ground(ev.clientX,ev.clientY)
- const r=chosenRunway(airfield(state),current)
- const entries=r.entries.filter(a=>runwayFits(r,aircraftSize(current.kind),a))
- plan=entries.length>1&&dist(at,entries.at(-1))<dist(at,entries[0])
- showTaxi(current,plan)
+ if(p.state==='At gate'||gate){
+ const stroke=simplify(points,5).map(a=>{
+  const [x,z]=ground(...a)
+  return coordinate([Math.max(-38,Math.min(38,x)),Math.max(-23,Math.min(23,z))])
+ })
+ plan=taxiIntent(airfield(state),current,!!gate,gate||p.gate,stroke)
+ showTaxi(current,plan,!!gate,gate||p.gate,true)
+ if(!gate)showRoute()
  }else{
  plan=simplify(points,15).map(a=>{
  const [x,z]=ground(...a)
@@ -199,8 +244,9 @@ function beginRoute(e,id){
  el.onlostpointercapture=()=>{
  el.onpointermove=null;el.onlostpointercapture=null;drawing=false
  if(plan===undefined||panel)return
+ if(gate){el.dragEnd=performance.now();hoverGate=null}
  select(id)
- send(p.state==='At gate'?'taxi':'draw',id,plan)
+ send(gate||p.state==='At gate'?'taxi':'draw',id,plan)
  }
 }
 function syncPointers(list){
@@ -260,9 +306,16 @@ function frame(t){
  },s)
  if(!drawing){
  const plane=s.planes.find(p=>p.id===selected)
- if(plane?.state==='At gate')showTaxi(plane,plane.short)
- else if(plane&&['Inbound','Holding','Landing'].includes(plane.state))showFlight(plane)
+ if(plane&&['Inbound','Holding','Landing'].includes(plane.state))showFlight(plane)
  else showRoute()
+ if(plane?.state==='At gate')showTaxi(plane,plane.taxi)
+ else if(airborne(plane)&&(hoverGate||plane.taxi)){
+ const gate=hoverGate||plane.taxi.gate
+ if(!stands.get(gate)?.hidden)showTaxi(plane,plane.taxi,true,gate)
+ else clearTrace()
+ }
+ else if(plane?.track)showTaxi(plane,null)
+ else clearTrace()
  }
  pins.forEach(placeOverlay);peers.forEach(placeOverlay)
  }
@@ -338,7 +391,8 @@ function modalUpdate(){
  if(phase==='vote')$('votes').textContent=Math.ceil(state.voteTime)+'s · '+crew.map(c=>'P'+c.id+' · '+(c.vote||'deciding')).join('   ')
 }
 $('team').onclick=crewPanel
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag a parked flight toward a runway entry to plan its launch. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('reset-taxi').onclick=()=>send('resetTaxi')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Drag a flight to sketch its approach or pick North or South to reset it. Use R to cycle compatible runways. Drag from a free gate toward the runway to plan the taxi in, then confirm with 1. Drag a parked flight along your preferred taxiways to a runway entry to plan its launch. X restores automatic taxiing. Only compatible free gates appear. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate press 1 for Bags, Fuel, Tug, then Launch. With the winter station, jets stop on the pad for a bonus. Shared equipment can be busy. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')
@@ -357,6 +411,7 @@ for(const action of commands)$(action).onclick=()=>{
 }
 document.addEventListener('keydown',e=>{
  if(!state||e.repeat||e.target.tagName==='INPUT')return
+ if(e.code==='KeyX'&&!panel&&!e.metaKey&&!e.ctrlKey&&!e.altKey){send('resetTaxi');return}
  if(e.code==='KeyR'&&!panel&&!e.metaKey&&!e.ctrlKey&&!e.altKey){cycleRunway();return}
  if(e.code==='Space'&&(!panel||panel==='paused'||panel==='ready')){
  e.preventDefault()

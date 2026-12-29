@@ -120,3 +120,15 @@ dialog:has(.offers){width:min(940px,93vw);border:0;padding:24px;border-radius:14
 .summary div{display:grid;border-radius:6px;background:#e4efec;padding:8px}
 .summary b{font-size:1.46em}
 dialog:has(#ok){font-size:clamp(14px,1vw,17px);width:32em}
+#ground-trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ground-trace path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#ground-trace .outline{stroke:#112d45;stroke-width:6}
+#ground-trace .line{stroke:#ffd561;stroke-width:3.6}
+#ground-trace .flow{stroke:#fff;stroke-width:2.5;stroke-dasharray:4 18;animation:taxi .95s linear infinite}
+@keyframes taxi{to{stroke-dashoffset:-22}}
+@media(prefers-reduced-motion:reduce){#ground-trace .flow{animation:none}}
+#taxi-eta,#reset-taxi{position:absolute;left:2em;background:#102b40;color:#ffdf89;font:700 12px system-ui;box-shadow:var(--lift);border-radius:6px;padding:.58em .8em}
+#taxi-eta{bottom:2em;pointer-events:none}
+#reset-taxi{bottom:5.2em}
+.stand.planned{background:#ffd561;border-color:#102b40;box-shadow:0 0 0 2px #ffe778}
+@media(max-width:1280px){#taxi-eta{bottom:9.8em}#reset-taxi{bottom:13em}}

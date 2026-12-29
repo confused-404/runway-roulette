@@ -5,6 +5,8 @@ import {
   finite,
   intersections,
   pointKey,
+  pointDistance,
+  mix,
   project,
   segmentDistance,
 } from './geometry.js'
@@ -81,12 +83,33 @@ const key = (p, level = 0) => level + ':' + pointKey(p)
 
 // Non-negative shortest paths. Allow an operational closure by lane ID,
 // resource-based detours by edge ID, and an ordered list of required stops.
+function strokeFactors(graph, stroke) {
+  const weights = new Map()
+  if (!stroke || stroke.length < 2) return weights
+  function deviation(at) {
+    let d = 2
+    for (let i = 1; i < stroke.length && d > 0.08; i++)
+      d = Math.min(d, pointDistance(at, stroke[i - 1], stroke[i]))
+    return Math.max(0, d - 0.28) ** 2
+  }
+  for (const edge of graph.edges) {
+    // A stroke biases the cost of legal edges. It cannot create an edge,
+    // reverse a one-way lane or waive a mandatory stop.
+    const n = Math.min(12, Math.ceil(edge.length))
+    let score = 0
+    for (let i = 0; i < n; i++) score += deviation(mix(edge.a, edge.b, (i + 0.5) / n))
+    weights.set(edge, 1 + (score * 3.5) / n)
+  }
+  return weights
+}
+
 export function route(
   graph,
   from,
   to,
-  { size = 1, via = [], closed = [], blocked = [], avoid = [], level = 0 } = {},
+  { size = 1, via = [], closed = [], blocked = [], avoid = [], level = 0, stroke } = {},
 ) {
+  const factors = strokeFactors(graph, stroke)
   const unavailable = new Set([...closed, ...blocked])
   const forbidden = new Set(avoid)
   const points = [from],
@@ -113,7 +136,7 @@ export function route(
           edge.crosses.some((id) => forbidden.has(id))
         )
           continue
-        const next = best.get(current) + edge.cost
+        const next = best.get(current) + edge.cost * (factors.get(edge) ?? 1)
         if (next + EPS >= (best.get(node) ?? Infinity)) continue
         best.set(node, next)
         prev.set(node, { current, edge })

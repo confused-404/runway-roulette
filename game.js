@@ -13,6 +13,7 @@ import {
   taxiSnapshot,
   surfacePosition,
   departurePosition,
+  validIntent,
 } from './movement.js'
 
 export const types = [
@@ -60,7 +61,16 @@ export function closedApproach(s, p, side) {
   return has(s, 'casino') && p.runway === mainId && side === district(s.seed)
 }
 function assignRunway(s, p, r) {
+  if (p.runway !== r.id) {
+    delete p.taxi
+    delete p.short
+    delete p.path
+  }
   p.runway = r.id
+  if (p.taxi && !validIntent(airfield(s), p, airborne(p), p.taxi)) {
+    delete p.taxi
+    delete p.short
+  }
   p.field = fieldData(r)
   if (airborne(p) && closedApproach(s, p, p.route)) {
     p.route = -district(s.seed)
@@ -156,6 +166,7 @@ function clear(s, p, to) {
   if (s.wakes[strip.id] > 0 && p.kind !== 4) return 'Wait for the wake to clear'
   let gate = p.gate
   if (active) {
+    if (to === undefined && p.taxi) to = p.taxi.gate
     const g = to === undefined ? freeStands(s, p)[0] : standBy(plan, to)
     if (!g) return to === undefined ? 'Gates full! Launch a compatible departure' : 'Gate unavailable'
     const why = gateReason(s, p, g)
@@ -189,6 +200,13 @@ function clear(s, p, to) {
   const error = conflict(s, candidate)
   if (error) return error
   Object.assign(p, candidate)
+  // A traced arrival is a plan, never an early gate reservation.
+  if (active)
+    for (const other of s.planes) {
+      if (airborne(other) && other.taxi?.gate === gate) delete other.taxi
+    }
+  delete p.taxi
+  delete p.short
 }
 export function command(s, id, action, who, to) {
   const p = s.planes.find((a) => a.id === id)
@@ -222,10 +240,30 @@ export function command(s, id, action, who, to) {
     p.path = to
     return
   }
+  if (action === 'resetTaxi' && (active || p.state === 'At gate')) {
+    delete p.taxi
+    delete p.short
+    return
+  }
+  if (action === 'taxi' && (active || p.state === 'At gate') && typeof to !== 'boolean') {
+    const plan = airfield(s)
+    if (!validIntent(plan, p, active, to)) return 'Invalid taxi route'
+    if (active) {
+      const why = gateReason(s, p, standBy(plan, to.gate))
+      if (why) return why
+    }
+    const intent = { gate: to.gate, portal: to.portal, stroke: to.stroke }
+    const path = dispatchPlan(s, p, active, to.gate, false, [], intent)
+    if (!path) return 'No compatible taxi route'
+    p.taxi = intent
+    p.short = path.fast
+    return
+  }
   if (action === 'taxi' && p.state === 'At gate') {
     if (typeof to !== 'boolean') return 'Invalid junction'
-    const path = dispatchPlan(s, p, false, p.gate, to)
+    const path = dispatchPlan(s, p, false, p.gate, to, [], null)
     if (to && !path?.fast) return 'Use the full runway for this flight'
+    delete p.taxi
     p.short = to
     return
   }

@@ -309,12 +309,18 @@ export function taxiRoute(
   strip,
   size,
   operation,
-  { short = false, via = [], closed = [], blocked = [], avoid = [] } = {},
+  { short = false, via = [], closed = [], blocked = [], avoid = [], intent } = {},
 ) {
   if (!stand || !strip || size > stand.size || strip.size < size) return null
   const inbound = operation === 'arrival'
   const portals = inbound ? strip.exits : strip.entries.filter((pt) => runwayFits(strip, size, pt))
-  const options = inbound ? portals : short ? portals.slice().reverse() : portals
+  const options = intent
+    ? portals.filter((p) => dist(p, intent.portal) < 0.001)
+    : inbound
+      ? portals
+      : short
+        ? portals.slice().reverse()
+        : portals
   for (const portal of options) {
     const path = route(plan.graph, inbound ? portal : stand.at, inbound ? stand.at : portal, {
       size,
@@ -322,6 +328,7 @@ export function taxiRoute(
       closed,
       blocked,
       avoid,
+      stroke: intent ? [stand.at, ...intent.stroke, portal] : undefined,
     })
     if (path) return { ...path, portal }
   }

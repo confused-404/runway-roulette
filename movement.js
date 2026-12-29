@@ -1,5 +1,18 @@
 import { airfield, aircraftSize, standBy, stripBy, mainId, taxiRoute, runwayFits } from './airfield.js'
-import { dist, segmentDistance, add, mul, along, length, clamp } from './geometry.js'
+import {
+  dist,
+  segmentDistance,
+  add,
+  mul,
+  along,
+  length,
+  clamp,
+  finite,
+  mix,
+  coordinate,
+  dot,
+  unit,
+} from './geometry.js'
 import { has } from './projects.js'
 
 export function compatibleRunways(plan, p) {
@@ -31,32 +44,93 @@ export function gateReason(s, p, gate) {
   if (s.planes.some((q) => q.gate === gate.id)) return 'Gate occupied'
   return ''
 }
-export function dispatchPlan(s, p, arrival, gate, short = p.short, closed = []) {
+export function validIntent(plan, p, arrival, value) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray(value.stroke) ||
+    !value.stroke.length ||
+    value.stroke.length > 12
+  )
+    return false
+  if (!value.stroke.every((q) => finite(q) && Math.abs(q[0]) <= 38 && Math.abs(q[1]) <= 23)) return false
+  const strip = chosenRunway(plan, p)
+  const stand = standBy(plan, value.gate)
+  if (!stand || !finite(value.portal) || (!arrival && stand.id !== p.gate)) return false
+  const options = arrival
+    ? strip.exits
+    : strip.entries.filter((q) => runwayFits(strip, aircraftSize(p.kind), q))
+  return options.some((q) => dist(q, value.portal) < 0.001)
+}
+export function taxiIntent(plan, p, arrival, gate, stroke) {
+  const strip = chosenRunway(plan, p)
+  const options = arrival
+    ? strip.exits
+    : strip.entries.filter((q) => runwayFits(strip, aircraftSize(p.kind), q))
+  const last = stroke.at(-1)
+  const portal = options.slice().sort((a, b) => dist(a, last) - dist(b, last))[0]
+  return { gate, portal, stroke }
+}
+// Cut corners inside the taxiway shoulders. Each clearance keeps this
+// exact centerline for drawing, conflict windows and movement.
+export function roundTurns(line, stop) {
+  const out = [line[0]]
+  for (let i = 1; i < line.length - 1; i++) {
+    const a = line[i - 1],
+      b = line[i],
+      c = line[i + 1]
+    const turn = dot(unit(a, b), unit(b, c))
+    if (turn > 0.995 || turn < -0.96 || i === stop) {
+      out.push(b)
+      continue
+    }
+    const radius = Math.min(0.42, 0.45 * dist(a, b), 0.45 * dist(b, c))
+    const start = add(b, mul(unit(b, a), radius)),
+      end = add(b, mul(unit(b, c), radius))
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4
+      out.push(coordinate(mix(mix(start, b, t), mix(b, end, t), t)))
+    }
+  }
+  out.push(line.at(-1))
+  return out
+}
+export function dispatchPlan(s, p, arrival, gate, short = p.short, closed = [], intent = p.taxi) {
   const plan = airfield(s),
     strip = chosenRunway(plan, p)
   const size = aircraftSize(p.kind),
     stand = standBy(plan, gate)
   const pad = !arrival && size > 1 && plan.facilities.find((f) => f.kind === 'deice')
   const via = pad ? [pad.at] : []
-  const path = taxiRoute(plan, stand, strip, size, arrival ? 'arrival' : 'departure', { short, via, closed })
+  if (!pad) closed = [...closed, 'ice-in', 'ice-out']
+  if (intent?.gate !== gate) intent = null
+  const path = taxiRoute(plan, stand, strip, size, arrival ? 'arrival' : 'departure', {
+    short,
+    via,
+    closed,
+    intent,
+  })
   if (!path) return null
-  const padIndex = pad ? path.points.findIndex((q) => dist(q, pad.at) < 0.001) : -1
+  const stop = pad ? path.points.findIndex((q) => dist(q, pad.at) < 0.001) : -1
+  const points = roundTurns(path.points, stop)
+  const padIndex = pad ? points.findIndex((q) => dist(q, pad.at) < 0.001) : -1
+  const distance = length(points)
   // Align the timing of the plan and the simulation. A short midfield entry
   // speeds up departure only when there is enough pavement left for the aircraft.
-  const fast = !arrival && dist(path.portal, strip.a) > 0.1 && short
+  const fast = !arrival && dist(path.portal, strip.a) > 0.1
   const express = fast && has(s, 'express') && Math.abs(path.portal[0] + 2) < 0.01
   const base = arrival ? 4 : express ? 1 : fast ? 2.5 : 4
-  const taxiTime = Math.max(base, path.distance / (express ? 6 : 4.6))
+  const taxiTime = Math.max(base, distance / (express ? 6 : 4.6))
   const dwell = pad ? 3 : 0
   return {
-    points: path.points,
+    points,
     portal: path.portal,
     padIndex,
     dwell,
     taxiTime,
     crossings: path.crossings,
     fast,
-    distance: path.distance,
+    distance,
   }
 }
 export function taxiSnapshot(path) {
