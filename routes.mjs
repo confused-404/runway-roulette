@@ -30,9 +30,11 @@ try{
  await page.mouse.up()
  }
  await page.waitForSelector('.selected')
+ await page.screenshot({path:'/tmp/district.jpg',quality:94})
  await drag(220,220)
  await page.waitForSelector('.route.chosen',{state:'hidden',timeout:6000})
  assert.ok(p.path.length>1)
+ await page.screenshot({path:'/tmp/drawn.jpg',quality:94})
  Object.assign(p,{state:'At gate',gate:-1,step:3})
  update()
  await page.waitForSelector('.selected:has-text("Ready")')
