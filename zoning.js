@@ -4,6 +4,8 @@ export function planCity(seed,deal=''){
  const side=seed%2?1:-1
  const phase=(seed*0.61803398875%1)*Math.PI*2
  const core=seed%3===0?2:7
+ const split=-24+(Math.floor(seed/7)%3)
+ const east=28.5+(Math.floor(seed/11)%3)*.5
  const clamp=t=>Math.max(0,Math.min(1,t))
  const bank=z=>2.1*Math.sin(z*.19+phase)+.44*Math.sin(z*.38+phase)
  function world(x,z){
@@ -56,7 +58,7 @@ export function planCity(seed,deal=''){
  return i===4?'mixed':'terrace'
  })
  }else{
- grid([-35,-23,-11],rows(7,18),()=> 'suburb')
+ grid([-35,split,-11],rows(7,18),()=> 'suburb')
  grid([-11,-3,4,11],rows(7,12,18),(x,z,i,j)=>i===1&&Math.abs(z)<12?'sports':i===3?'mixed':'terrace')
  }
  grid([11,16.5],rows(7,12,18),()=>sign===side?'mixed':'park')
@@ -64,9 +66,9 @@ export function planCity(seed,deal=''){
  grid([-35,-25,-15,-5,5,11,16.5],rows(18,24,30),(x,z)=>Math.abs(x-core)<8&&sign===side?'mixed':'terrace')
  grid([23.5,35],rows(18,30),()=> 'suburb')
  }
- grid([-35,-23,-11],[-7,7],(x,z,i)=>i===1?'suburb':'greenbelt')
+ grid([-35,split,-11],[-7,7],(x,z,i)=>i===1?'suburb':'greenbelt')
  grid([11,16.5],[-7,0,7],(x,z,i,j)=>j===1?'freight':deal==='cargo'?'depot':'yard')
- grid([23.5,29,35],[-7,0,7],(x,z,i)=>i===1?'quay':'mixed')
+ grid([23.5,east,35],[-7,0,7],(x,z,i)=>i===1?'quay':'mixed')
  for(const xs of [[-48,-35],[35,48]])grid(xs,[-30,-18,-7,7,18,30],()=> 'suburb')
  for(const z of [-30,30]){
  road([-48,z],[16.5,z]);road([23.5,z],[48,z])
@@ -79,5 +81,10 @@ export function planCity(seed,deal=''){
  loops.push(route,route.slice().reverse())
  }
  }
- return {side,core,world,line,blocks,streets,loops}
+ // The depot brings trucks between the quay and the airport. Use the
+ // outer bridge for inbound traffic and the inner one for the return.
+ const quay=[[11,-7],[23.5,-7],[23.5,7],[11,7]]
+ const haul=quay.flatMap((a,i)=>line(a,quay[(i+1)%4]).slice(0,-1))
+ const zoneAt=(x,z)=>blocks.find(b=>x>=b.x&&x<b.u&&z>=b.z&&z<b.v)?.use
+ return {side,core,world,line,blocks,streets,loops,haul,zoneAt}
 }
