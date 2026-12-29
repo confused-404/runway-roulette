@@ -11,6 +11,8 @@ import {
 import {
   dist,
   segmentDistance,
+  pointDistance,
+  sub,
   add,
   mul,
   along,
@@ -169,6 +171,14 @@ export function departurePosition(p, t) {
 
 // A commitment freezes its ground polyline and runway geometry. A board
 // decision may extend the pavement while these time windows are still live.
+export function runwayWindow(p) {
+  if (p.state !== 'Landing' && p.state !== 'Departing') return null
+  const inbound = p.state === 'Landing'
+  // Protect final approach and the departure roll. Restrict crossings near
+  // the runway separately by their exact taxi times, including any pad wait.
+  const start = inbound ? Math.max(0, p.duration * 0.75 - 6) : Math.max(0, p.travel + p.wait - 0.75)
+  return { start: start - p.age, end: p.duration - p.age }
+}
 export function schedule(p) {
   const landing = p.state === 'Landing',
     departing = p.state === 'Departing'
@@ -181,8 +191,7 @@ export function schedule(p) {
       id: r.id,
       a: r.a,
       b: r.b,
-      start: -p.age,
-      end: p.duration - p.age,
+      ...runwayWindow(p),
       width: r.width,
     })
   let time = (landing ? p.duration : 0) - p.age
@@ -200,17 +209,36 @@ export function schedule(p) {
   }
   return slots
 }
-function near(a, b) {
-  if (a.end <= b.start || b.end <= a.start) return false
-  if (a.type === 'strip' && b.type === 'strip' && a.id === b.id) return true
-  // An active runway protects its entire width, including crossing exits.
+function overlapAt(slot, t) {
+  return mix(slot.a, slot.b, clamp((t - slot.start) / (slot.end - slot.start || 1)))
+}
+export function near(a, b) {
+  const lo = Math.max(a.start, b.start),
+    hi = Math.min(a.end, b.end)
+  if (hi <= lo) return false
   const margin = (a.width ? a.width / 2 : 0.44) + (b.width ? b.width / 2 : 0.44)
-  return segmentDistance(a.a, a.b, b.a, b.b) < margin
+  if (a.type === 'strip' && b.type === 'strip')
+    return a.id === b.id || segmentDistance(a.a, a.b, b.a, b.b) < margin
+  if (b.type === 'strip') return near(b, a)
+  if (a.type === 'strip') return segmentDistance(a.a, a.b, overlapAt(b, lo), overlapAt(b, hi)) < margin
+  // Relative motion is linear over the shared part of two timed segments.
+  // Opposite ends of the same long taxiway are allowed to move independently.
+  const start = sub(overlapAt(a, lo), overlapAt(b, lo))
+  const end = sub(overlapAt(a, hi), overlapAt(b, hi))
+  return pointDistance([0, 0], start, end) < margin
 }
 export function conflict(s, candidate) {
   const windows = schedule(candidate)
   for (const plane of s.planes) {
     if (plane.id === candidate.id) continue
+    const a = runwayWindow(candidate),
+      b = runwayWindow(plane)
+    if (a && b && plane.runway === candidate.runway) {
+      if (plane.kind === 4 && candidate.kind !== 4 && a.start >= b.end && a.start < b.end + 6)
+        return 'Heavy wake expected · ' + plane.id
+      if (candidate.kind === 4 && plane.kind !== 4 && b.start >= a.end && b.start < a.end + 6)
+        return 'Heavy wake would block · ' + plane.id
+    }
     for (const other of schedule(plane))
       for (const next of windows) {
         if (!near(other, next)) continue

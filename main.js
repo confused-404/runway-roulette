@@ -3,9 +3,9 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen,cameraVersion} from './scene.js'
-import {types,busy,services,typeFor,jobFor,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from './game.js'
+import {types,busy,services,typeFor,jobFor,incoming,demand,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from './game.js'
 import {airfield,stripBy,classes,aircraftSize,portalsFor} from './airfield.js'
-import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,gateReason,treating,freeStands} from './movement.js'
+import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,runwayWindow,gateReason,treating,freeStands} from './movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
 import {drawAtlas,legend,layers} from './atlas.js'
 import {communityLabel,communityImpact} from './community.js'
@@ -90,7 +90,9 @@ function update(){
  bar.style.width=f*100+'%';bar.style.background=f<.25?'#ff5348':f<.55?'#ffc22b':'#61ed86'
  if(a.remaining){bar.style.width=(1-a.remaining/a.duration)*100+'%';bar.style.background='#ffc22b'}
  el.querySelector('span').hidden=!a.remaining&&!['Inbound','Holding'].includes(a.state)
- const status=treating(a)?'De-ice':a.state==='At gate'?(jobFor(a)||'Ready'):a.state
+ const urgent=airborne(a)&&a.fuel<27
+ el.classList.toggle('urgent',urgent)
+ const status=urgent?Math.ceil(a.fuel/(a.state==='Holding'?.74:1))+'s fuel':treating(a)?'De-ice':a.state==='At gate'?(jobFor(a)||'Ready'):a.state
  el.querySelector('small').textContent=(a.owner?' P'+a.owner:'')+(status==='Inbound'?'':' '+status)
  }
  updateMap(s,p,active)
@@ -127,10 +129,15 @@ function updateMap(s,p,active){
  el.dataset.size=g.size
  stands.set(g.id,el)
  }
- choices.innerHTML='<label>Runway <kbd>R</kbd></label>'+plan.runways.map(r=>'<button data-rwy="'+r.id+'">'+r.label+'<small>'+classes[r.size]+'</small></button>').join('')
+ choices.innerHTML='<label>Runway <kbd>R</kbd><small id="queue"></small></label>'+plan.runways.map(r=>'<button data-rwy="'+r.id+'">'+r.label+'<small>'+classes[r.size]+'</small></button>').join('')
  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>send('runway',selected,b.dataset.rwy))
  }
  choices.hidden=(plan.runways.length<2&&plan.runways[0].label==='09')||!p
+ if(!choices.hidden){
+  const next=incoming(s)
+  $('queue').textContent=s.next>s.time?'Shift ending':(demand(s).blocked||typeFor(next)+' · '+Math.ceil(s.next)+'s')
+  $('queue').title='Next arrival · '+next.id
+ }
  for(const el of choices.querySelectorAll('button')){
  const r=stripBy(plan,el.dataset.rwy)
  el.disabled=!(active||p?.state==='At gate')||r.size<aircraftSize(p.kind)
@@ -138,10 +145,12 @@ function updateMap(s,p,active){
  const used=s.planes.find(a=>a.runway===r.id&&['Landing','Departing'].includes(a.state))
  const blocked=s.planes.find(a=>r.conflicts.includes(a.runway)&&['Landing','Departing'].includes(a.state))
  const noise=!el.disabled?communityLabel(s,communityImpact(s,p.kind,r.id,p.state==='At gate')):''
- const info=used?.id||(blocked?'Crossing':s.wakes[r.id]>0?'Wake '+Math.ceil(s.wakes[r.id]):noise||classes[r.size])
+ const slot=used&&runwayWindow(used)
+ const booking=slot&&(slot.start>0?'Due '+Math.ceil(slot.start)+'s':used.id)
+ const info=booking||(blocked?'Crossing':s.wakes[r.id]>0?'Wake '+Math.ceil(s.wakes[r.id]):noise||classes[r.size])
  el.querySelector('small').textContent=info
  el.classList.toggle('locked',!!(used||blocked||s.wakes[r.id]||noise.startsWith('−')))
- el.title='Up to '+classes[r.size]+' · '+r.length.toFixed(1)+' map units'
+ el.title='Up to '+classes[r.size]+' · '+r.length.toFixed(1)+' map units'+(used?' · '+used.id+' until '+Math.ceil(slot.end)+'s':'')
  }
  routes.forEach((el,i)=>{
  el.hidden=!active

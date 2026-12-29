@@ -10,7 +10,7 @@ test('a mixed fleet shares runways but sends passenger heavies and cargo to diff
   s.phase = 'live'
   // Advance through the normal demand generator, retiring the previous flight.
   const heavy = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     s.planes = []
     s.next = 0
     tick(s, 0.1)

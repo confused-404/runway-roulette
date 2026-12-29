@@ -36,7 +36,11 @@ const slots = [
   [10, 4, 9],
   [-8, 4, -10],
   [24, 4, 8],
+  [-19, 4, 10],
+  [6, 4, -9],
+  [-24, 4, -8],
 ]
+export const maxFlights = slots.length
 export const airborne = (p) => p?.state === 'Inbound' || p?.state === 'Holding'
 export const gates = (s) => airfield(s).stands.map((g) => g.id)
 export const busy = (s) => s.planes.find((p) => p.state === 'Landing' || p.state === 'Departing')
@@ -210,20 +214,57 @@ export function startNextShift(s, votes) {
   s.offers = []
   s.voteTime = 0
 }
+// More controllers only raise demand if the layout can absorb it. A
+// second intersecting strip does not double throughput. Leave a longer
+// service window after each clustered pair of arrivals.
+export function demand(s) {
+  const plan = airfield(s)
+  const independent = plan.runways.some((r) =>
+    plan.runways.some((q) => q !== r && !r.conflicts.includes(q.id)),
+  )
+  const team = Math.max(1, Math.min(5, s.controllers || 1))
+  const headroom = Math.max(0, Math.floor((plan.stands.length - 3) / 2))
+  const bonus = independent ? Math.min(headroom, 1 + Math.floor(team / 2)) : 0
+  const capacity = Math.min(maxFlights, 5 + bonus)
+  const base = has(s, 'express') ? 10 : s.shift >= 2 ? 12 : 16
+  const groundTime = (has(s, 'deice') ? 4 : 0) + (has(s, 'cargo') ? 2 : 0)
+  const interval =
+    independent && headroom
+      ? Math.max(8, base - (team === 1 ? 0 : team >= 4 ? 3 : 1.5)) + groundTime * 0.35
+      : base + groundTime
+  const paired = independent && headroom > 0 && team > 1
+  const delay = paired ? interval * [0.58, 1.42, 1, 1][s.count % 4] : interval
+  const limit = independent && headroom ? 4 : has(s, 'deice') && has(s, 'cargo') ? 2 : 3
+  const waiting = s.planes.filter((p) => airborne(p) || p.state === 'Going around')
+  const next = incoming(s)
+  const blocked =
+    s.planes.length >= capacity
+      ? 'Bank full'
+      : waiting.length >= limit
+        ? 'Stack full'
+        : next.freighter && waiting.some((p) => p.freighter)
+          ? 'Freight hold'
+          : ''
+  return { capacity, delay, blocked, initial: independent && headroom >= 2 ? 4 : 3 }
+}
+export function incoming(s, n = s.count) {
+  const heavyInterval = has(s, 'sorting') ? 3 : 4
+  const kind =
+    n < 3
+      ? n
+      : (has(s, 'cargo') || has(s, 'wide')) && (n - 3) % heavyInterval === 0
+        ? 4
+        : (n + Math.floor(n / 4)) % 4
+  const freighter = kind === 4 && has(s, 'cargo') && (!has(s, 'wide') || ((n - 3) / heavyInterval) % 3 !== 2)
+  return { kind, freighter, id: ['SK', 'FL', 'BJ', 'ST', freighter ? 'MC' : 'HV'][kind] + (101 + n * 17) }
+}
 function spawn(s) {
   const slot = slots.findIndex((_, i) => !s.planes.some((p) => p.slot === i))
   if (slot < 0) return
-  const n = s.count++,
-    heavyInterval = has(s, 'sorting') ? 2 : 3,
-    kind =
-      n < 3
-        ? n
-        : (has(s, 'cargo') || has(s, 'wide')) && (n - 3) % heavyInterval === 0
-          ? 4
-          : (n + Math.floor(n / 4)) % 4
-  const freighter = kind === 4 && has(s, 'cargo') && (!has(s, 'wide') || ((n - 3) / heavyInterval) % 3 !== 2)
+  const { id, kind, freighter } = incoming(s)
+  s.count++
   const p = {
-    id: ['SK', 'FL', 'BJ', 'ST', freighter ? 'MC' : 'HV'][kind] + (101 + n * 17),
+    id,
     ...(kind === 4 ? { freighter } : {}),
     slot,
     kind,
@@ -249,6 +290,7 @@ export function fresh(seed = 1, initial = [], shiftCount = 2) {
     lives: 3,
     planes: [],
     count: 0,
+    controllers: 1,
     next: 18,
     wake: 0,
     wakes: {},
@@ -269,8 +311,8 @@ export function fresh(seed = 1, initial = [], shiftCount = 2) {
       quiet: 0,
     },
   }
-  airfield(s)
-  for (let i = 0; i < 3; i++) spawn(s)
+  const { initial: bank } = demand(s)
+  for (let i = 0; i < bank; i++) spawn(s)
   return s
 }
 
@@ -281,9 +323,8 @@ function clear(s, p, to) {
   if (p.state === 'At gate' && p.step < services.length) return 'Finish ground service first'
   if (!active && p.state !== 'At gate') return 'Already cleared'
   if (!strip || !runwayFits(strip, aircraftSize(p.kind))) return 'Runway too short'
-  if (s.planes.some((a) => (a.state === 'Landing' || a.state === 'Departing') && a.runway === strip.id))
-    return 'Runway occupied'
-  if (s.wakes[strip.id] > 0 && p.kind !== 4) return 'Wait for the wake to clear'
+  if (s.planes.some((a) => a.state === 'Landing' && active && a.runway === strip.id)) return 'Runway occupied'
+  if (active && s.wakes[strip.id] > 0 && p.kind !== 4) return 'Wait for the wake to clear'
   let gate = p.gate
   if (active) {
     if (to === undefined && p.taxi) to = p.taxi.gate
@@ -295,6 +336,8 @@ function clear(s, p, to) {
   }
   const path = dispatchPlan(s, p, active, gate)
   if (!path) return 'No compatible taxi route'
+  if (!active && p.kind !== 4 && s.wakes[strip.id] > path.taxiTime + path.dwell - 0.75)
+    return 'Wait for the wake to clear'
   const candidate = {
     ...p,
     ...taxiSnapshot(path),
@@ -448,9 +491,10 @@ export function tick(s, dt) {
   s.ttl -= dt
   for (const id in s.wakes) s.wakes[id] = Math.max(0, s.wakes[id] - dt)
   s.wake = Math.max(0, ...Object.values(s.wakes))
-  if ((s.next -= dt) <= 0 && s.planes.length < slots.length) {
+  s.next = Math.max(0, s.next - dt)
+  if (s.next <= 0 && !demand(s).blocked) {
     spawn(s)
-    s.next = has(s, 'express') ? 10 : s.shift >= 2 ? 12 : 16
+    s.next = demand(s).delay
   }
   s.planes = s.planes.filter((p) => {
     p.age += dt

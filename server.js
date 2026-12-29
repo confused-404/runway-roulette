@@ -44,6 +44,7 @@ function resolveVote(r) {
   for (const c of r.players) c.vote = null
 }
 function broadcast(r) {
+  r.game.controllers = r.players.length
   for (const c of r.players)
     if (!r.game.planes.some((p) => p.id === c.selected)) c.selected = r.game.planes[0]?.id
   const data = { game: r.game, crew: r.players.map(({ id, selected, vote }) => ({ id, selected, vote })) }

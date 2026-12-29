@@ -57,7 +57,7 @@ const shadowMap=texture(64,64,c=>{
  c.fillStyle=fade;c.fillRect(0,0,64,64)
 })
 const shade=new T.MeshBasicMaterial({map:shadowMap,opacity:.66,transparent:true,depthWrite:false,depthTest:true})
-const shadows=Array.from({length:5},()=>{
+const shadows=Array.from({length:maxFlights},()=>{
  const m=new T.Mesh(new T.PlaneGeometry(1,1),shade);m.rotation.x=-pi/2;scene.add(m);return m
 })
 const point=new T.Vector3()
@@ -69,7 +69,7 @@ export function ground(x,y){
  point.set(x/innerWidth*2-1,1-y/innerHeight*2,0).unproject(camera)
  return [point.x,point.z-point.y*.3]
 }
-import {types,position} from './game.js'
+import {types,position,maxFlights} from './game.js'
 function airplane(color,cargo=false){
  const g=new T.Group()
  ball(g,white,0,0,0,1.39,.46,.45,2)
@@ -173,7 +173,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  if(!models.has(model))models.set(model,airplane(types[p.kind][1],p.freighter))
  g=models.get(model).clone();scene.add(g);fleet.set(p.id,g)
  g.position.set(...target)
- g.rotation.y=[-.37,2.65,2.91,-.65,1][p.slot]
+ g.rotation.y=0
  }
  const pos=new T.Vector3(...target)
  let angle=g.rotation.y
