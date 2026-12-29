@@ -1,3 +1,4 @@
+import {planCity} from './zoning.js'
 import * as T from 'three'
 import {district,gates,exit,junction} from './game.js'
 
@@ -32,15 +33,8 @@ export function buildCity(scene,s){
  const [x,z]=a,[u,v]=b
  box((x+u)/2,y,(z+v)/2,Math.hypot(u-x,v-z)+.08,.026,width,c,Math.atan2(v-z,u-x))
  }
- // A continuous coordinate field aligns streets, plots and river banks.
- const phase=rand()*6.28
- const field=(u,v)=>{
- const west=Math.max(0,Math.min(1,(-u-10)/16))
- const east=Math.exp(-((u-20)**2)/95)
- const outer=Math.max(0,Math.min(1,(Math.abs(v)-7)/10))
- return [u+east*2.25*Math.sin(v*.21+phase)+west*1.45*Math.sin(v*.24)+outer*.85*Math.sin(u*.18+v*.1),
- v+west*2.6*Math.sin(u*.22+phase)+outer*1.8*Math.sin(u*.16+phase)+Math.max(0,u-24)*.08]
- }
+ const plan=planCity(s.seed,s.deal)
+ const field=plan.world
  // Continuous ribbons avoid gaps and pileups of boxes along curved roads.
  const verts=[],colors=[],indices=[],tint=new T.Color()
  function ribbon(path,width,height,col){
@@ -80,20 +74,30 @@ export function buildCity(scene,s){
  for(let i=1;i<path.length-1;i+=2)ribbon(path.slice(i,i+2),.059,-.029,0x56656b)
  }
  }
- const circuits=[]
- const bands=[-29,-23,-18,-12,-7,0,7,12,18,23,29]
- for(const z of bands){
- const arterial=Math.abs(z)===7||Math.abs(z)===18
- streets(segment(-48,z,z===0?-11:16.5,z),arterial)
- if(z===0)streets(segment(11,z,16.5,z))
- streets(segment(23.5,z,48,z),arterial)
- if(arterial)streets(segment(16.5,z,23.5,z),true,true)
+ const landColors={core:0xb6b6af,mixed:0xbcc1af,quay:0xb2c9b5,terrace:0xabc290,suburb:0x94b978,greenbelt:0x88b36e,freight:0xa2abac,depot:0xa2abac,yard:0xb8b8a1,square:0x76ab76,park:0x7db581,sports:0x8cbd85,reserve:0x90b97d,casino:0xbfb6ac}
+ function fill(boundary,c){
+ const first=verts.length/3
+ tint.set(c)
+ for(const [x,z] of boundary){verts.push(x,-.072,z);colors.push(tint.r,tint.g,tint.b)}
+ // Fan from an interior point so curved block edges keep their shape.
+ const center=verts.length/3
+ const avg=boundary.reduce(([x,z],[a,b])=>[x+a/boundary.length,z+b/boundary.length],[0,0])
+ verts.push(avg[0],-.072,avg[1]);colors.push(tint.r,tint.g,tint.b)
+ for(let i=0;i<boundary.length;i++)indices.push(center,first+i,first+(i+1)%boundary.length)
  }
- for(const x of [-28,-11,11,16.5,23.5,36])streets(segment(x,-29,x,29),x===-11||x===11||x===36)
+ for(const {path,kind} of plan.streets)streets(path,kind!=='local',kind==='bridge')
+ const circuits=plan.loops
+ for(const z of [-18,-7,7,18]){
+ // Pairs of stone abutments frame each bridge.
+ for(const x of [17.85,22.15])for(const offset of [-.48,.48]){
+ const [a,b]=field(x,z+offset)
+ box(a,.05,b,.42,.23,.15,0xded6bb)
+ }
+ }
  const roofs=[0xae6959,0xc98b6c,0x8c7470,0xd9aa88,0x526d7b]
- function building(u,v,w,d,h,style){
+ function building(u,v,w,d,h,style,angle=0){
  const [x,z]=field(u,v),[a,b]=field(u+.1,v)
- const yaw=Math.atan2(b-z,a-x)
+ const yaw=angle+Math.atan2(b-z,a-x)
  const part=(dx,dz,y,width,depth,height,c)=>box(x+dx*Math.cos(yaw)-dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)+dx*Math.sin(yaw),width,height,depth,c,yaw)
  part(.14,.15,-.043,w+.28,d+.24,.045,0x6f906f)
  part(0,0,h/2,w,d,h,style===2?0x577f90:0xe4d7be)
@@ -109,54 +113,110 @@ export function buildCity(scene,s){
  if(style===2)for(let y=.4;y<h-.2;y+=.45)part(0,0,y,w+.04,d+.04,.06,0xb9cfcb)
  }
  }
- for(let row=1;row<bands.length;row++){
- const z=bands[row-1],v=bands[row],mid=(z+v)/2
- for(const [left,right] of [[-48,-28],[-28,-11],[-11,11],[11,16.5],[23.5,36],[36,48]]){
- if(left===-11&&Math.abs(mid)<7)continue
- const count=Math.max(1,Math.round((right-left)/(6.2+rand()*2)))
- let x=left
- for(let k=1;k<=count;k++){
- const u=k===count?right:left+(right-left)*k/count+(rand()-.5)*1.45
- if(k<count)streets(segment(u,z,u,v))
- const loop=[segment(x,z,u,z),segment(u,z,u,v),segment(u,v,x,v),segment(x,v,x,z)]
- circuits.push(loop.flatMap(edge=>edge.slice(0,-1)))
- const cx=(x+u)/2
- const dense=Math.hypot(cx-8,mid-district(s.seed)*12)<9
- const industrial=Math.abs(mid)<7&&x>=11&&u<=16.5
- const park=rand()<.16
- if(park&&u-x>5.7&&Math.abs(cx)<30&&row%2===0){
- const [px,pz]=field(cx,mid),[qx,qz]=field(cx+.1,mid)
- const angle=Math.atan2(qz-pz,qx-px)
- const pitch=(offset,w,d,y,c)=>box(px+offset*Math.cos(angle),y,pz+offset*Math.sin(angle),w,.018,d,c,angle)
- pitch(0,4.24,2.68,-.05,0x60a56b)
- pitch(0,3.96,2.42,-.026,ivory)
- for(const sign of [-1,1]){
- pitch(sign*.98,1.9,2.31,-.005,0x47976a)
- pitch(sign*1.76,.4,1,.017,ivory)
- pitch(sign*1.76,.32,.92,.038,0x47976a)
+ for(const {x,z,u,v,use,boundary} of plan.blocks){
+ // A local stream keeps other neighborhoods identical after a development.
+ seed=(s.seed+1)^Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663)
+ const cx=(x+u)/2,mid=(z+v)/2,w=u-x,d=v-z
+ fill(boundary,landColors[use])
+ const patch=(a,b,width,depth,c,y=-.045)=>{
+ const [px,pz]=field(a,b)
+ box(px,y,pz,width,.018,depth,c)
  }
- for(let n=-2;n<=2;n++)tree(...field(cx+n,mid+1.74))
- }else if(park){
- for(let n=0;n<17;n++)tree(...field(x+.8+rand()*(u-x-1.6),z+.8+rand()*(v-z-1.6)))
- ribbon(segment(x+.65,mid,u-.65,mid),.14,-.018,0xe6d3a7)
+ const path=(a,b,e,f)=>ribbon(segment(a,b,e,f),.12,-.012,0xe6d5aa)
+ const grove=(a,b,n,r)=>{
+ for(let j=0;j<n;j++){
+ const t=rand()*Math.PI*2,l=Math.sqrt(rand())*r
+ tree(...field(a+Math.cos(t)*l,b+Math.sin(t)*l))
+ }
+ }
+ if(use==='suburb'){
+ // A quiet loop has a single connection to the collector, with paired
+ // frontages set back from the pavement and a shared garden in the middle.
+ const rx=w*.272,rz=d*.279
+ const ring=t=>[cx+rx*Math.cos(t),mid+rz*Math.sin(t)]
+ const loop=Array.from({length:65},(_,i)=>field(...ring(i*Math.PI/32)))
+ streets(loop);circuits.push(loop.slice(0,-1))
+ const entry=mid>0?-1:1
+ streets(segment(cx,mid+entry*rz,cx,mid+entry*d/2))
+ for(const sign of [-1,1]){
+ const count=sign===1?17:9
+ for(let j=0;j<count;j++){
+ const t=j*2*Math.PI/count
+ if(sign===1&&Math.sin(t)*entry>.955)continue
+ const [a,b]=ring(t),dx=Math.cos(t),dz=Math.sin(t)
+ const h=a+sign*dx*1.16,k=b+sign*dz*1.16
+ const angle=Math.atan2(rz*dx,-rx*dz)
+ path(a,b,h,k)
+ building(h,k,.89,.78,.31+rand()*.19,0,angle)
+ if(sign===1)tree(...field(h+dx*.68,k+dz*.68))
+ }
+ }
+ grove(cx,mid,8,1.05)
+ for(const a of [x+1.6,u-1.6])for(const b of [z+1.6,v-1.6])grove(a,b,6,.76)
+ }else if(use==='freight'||use==='depot'||use==='yard'){
+ // Larger lots face the airport service road. Leave a truck apron by the docks.
+ const active=use!=='yard'
+ if(active){
+ building(cx+.48,mid,2.4,4.8,.68,1)
+ for(let j=-2;j<=2;j++){
+ patch(cx-.75,mid+j*.82,.51,.5,0x435768,.05)
+ patch(cx-1.29,mid+j*.82,.76,.41,j%2?0xda7753:0xf4e1b8,.15)
+ }
  }else{
- const style=dense?2:industrial?1:0
- const lots=Math.max(1,Math.floor((u-x-1)/(style?2.1:1.38)))
- const step=(u-x-1.52)/lots
- const depth=(v-z-1.6)/2
- for(let i=0;i<lots;i++){
- const a=x+.76+step*(i+.5)
+ for(let j=-3;j<=3;j++)patch(cx,mid+j*.72,3.37,.04,ivory)
+ for(let j=0;j<12;j++)patch(cx+(j%3-1)*1.1,mid+(Math.floor(j/3)-1.5)*.72,.77,.38,j%3?0x607687:0xba6b4c,.07)
+ }
+ }else if(use==='greenbelt'){
+ // The western approach is intentionally kept low and open.
+ for(let j=0;j<12;j++)grove(x+1.85+rand()*(w-3.7),j%2?z+2:v-2,7,1.06)
+ path(x,mid-2,cx,mid+1);path(cx,mid+1,u,mid)
+ for(let j=0;j<6;j++)patch(cx-3+j*1.13,.65,.32,.09,ivory,.03)
+ }else if(use==='park'||use==='reserve'||use==='square'||use==='casino'){
+ path(x,mid,u,mid);path(cx,z,cx,v)
+ if(use==='square'){
+ patch(cx,mid,1.44,1.44,ivory)
+ patch(cx,mid,1.2,1.2,0x4bb3c7,.006)
+ for(const a of [x+.86,u-.86])for(const b of [z+.86,v-.86])tree(...field(a,b))
+ }else{
+ for(const a of [x+1.4,u-1.4])for(const b of [z+1.4,v-1.4])grove(a,b,5,.57)
+ if(use==='park'&&w>8){
+ const water=Array.from({length:32},(_,i)=>[cx+2*Math.cos(i*Math.PI/16),mid+1.25*Math.sin(i*Math.PI/16)])
+ ribbon([...water,water[0]],.25,.005,0xe5ce9c)
+ for(let i=-10;i<=10;i++)patch(cx,mid+i*.117,4*Math.sqrt(1-(i/11)**2),.125,0x55abb4,.015)
+ }
+ }
+ }else if(use==='sports'){
+ patch(cx,mid,5.04,2.85,ivory)
  for(const sign of [-1,1]){
- const b=mid+sign*depth*.56
- if(Math.hypot(a+19,b-district(s.seed)*10)<1.65)continue
- const h=dense?1.1+rand()*1.68:industrial?.7:.32+rand()*.32
- building(a,b,step*(style?.82:.68),Math.min(depth*.76,style?1.9:1.12),h,style)
- if(!style&&rand()>.27)tree(...field(a+step*.39,b-sign*.45))
+ patch(cx+sign*1.24,mid,2.4,2.72,0x45946c,-.015)
+ patch(cx+sign*2.21,mid,.45,1.1,ivory,.01)
+ patch(cx+sign*2.21,mid,.37,.99,0x45946c,.03)
+ }
+ for(let j=-2;j<=2;j++)tree(...field(cx+j,mid+1.77))
+ }else if(use==='core'||use==='mixed'||use==='quay'){
+ const downtown=use==='core',quay=use==='quay'
+ const cols=w>=4.6?2:1,rows=d>=4.4?2:1
+ const step=(w-1.52)/cols,depth=(d-1.55)/rows
+ for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+ const a=x+.76+(i+.5)*step,b=z+.775+(j+.5)*depth
+ const h=downtown?1.6+rand()*1.55:quay?.63+rand()*.31:.8+rand()*.56
+ building(a,b,step*.85,depth*.82,h,downtown?2:1)
+ if(downtown&&h>2.4){
+ const [px,pz]=field(a,b)
+ box(px,h+.4,pz,.075,.8,.075,0xe2e6e3)
  }
  }
- if(!style)for(let j=0;j<4;j++)tree(...field(x+1+rand()*(u-x-2),mid))
+ for(let j=1;j<=3;j++)tree(...field(x+w*j/4,z+.59))
+ }else{
+ const n=Math.max(2,Math.floor((w-1.1)/1.32)),step=(w-1.35)/n
+ for(let i=0;i<n;i++){
+ const a=x+.675+step*(i+.5)
+ for(const sign of [-1,1]){
+ const b=mid+sign*(d/2-1.48)
+ path(a,b,a,mid+sign*(d/2-.21))
+ building(a,b,step*.79,1,.42+rand()*.2,0)
  }
- x=u
+ tree(...field(a,mid))
  }
  }
  }
