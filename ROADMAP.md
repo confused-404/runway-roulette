@@ -41,6 +41,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Replaced Voronoi streets with curved districts and a river corridor. Added live Bézier correction, automatic final alignment and direction markers. | Seven tests passed, including tangent continuity and preview agreement. Browser gesture and room tests passed. An opening river layout measured 17 draws and roughly 119k triangles. |
 | 2026-12-29 | Added a seeded city plan, district-specific streets and lots, four bridges, a freight route and six river vessels. | All nine tests and the two-browser flight passed. Road circuits checked across 60 seeds. Rendered three seeds including Cargo and Casino changes in Chromium at 18 draw calls per view. |
 | 2026-12-29 | Introduced shared airfield geometry, graded gates, directed taxi paths, clearance windows and 19 additive projects. City blocks and runway envelopes share world coordinates. | All legal project pairs across 12 starting variants and 48 cumulative build sequences compiled. Tested separate parallel movements, protected crossings, de-icing, changed thresholds and noise fines. |
+| 2026-12-29 | Added the desktop Airport workshop, six layout choices including a city-aware generator, project previews, undo, shareable plans and two or four shifts. | All 22 tests passed. Chromium loaded a modified plan, launched a room, joined a second browser and landed on 09R at N2. Checked three overlay modes at 1440×900 and 1366×768. |
 
 ## Verification and limits
 

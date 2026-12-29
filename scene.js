@@ -94,6 +94,7 @@ ring.rotation.x=-pi/2;ring.castShadow=false
 const canvas=renderer.domElement
 let zoom=1,panX=0,panY=0
 function updateView(){
+ viewSerial++
  const w=innerWidth/zoom,h=innerHeight/zoom
  const clamp=(x,max)=>Math.max(-max,Math.min(x,max))
  panX=clamp(panX,(innerWidth-w)/2)
@@ -102,7 +103,7 @@ function updateView(){
  canvas.style.cursor=zoom>1?'grab':'default'
 }
 window.addEventListener('wheel',e=>{
- if(document.querySelector('dialog[open]')||e.ctrlKey)return
+ if(document.querySelector('dialog[open]')||e.ctrlKey||e.target.closest('#workshop'))return
  const old=zoom
  zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),1,4)
  panX+=(e.clientX-innerWidth/2)*(1/old-1/zoom)
@@ -115,8 +116,25 @@ canvas.onpointermove=e=>{
  panX-=e.movementX/zoom;panY-=e.movementY/zoom;updateView()
 }
 canvas.ondblclick=()=>{zoom=1;updateView()}
+let studio=null,viewSerial=0
+export function configureView(layout=null){
+ studio=layout
+ zoom=1;panX=panY=0
+ resize()
+}
+export function cameraVersion(){return viewSerial}
 function resize(){
- const ratio=innerWidth/innerHeight,w=Math.max(68,ratio*40)
+ const ratio=innerWidth/innerHeight
+ let w=Math.max(68,ratio*40)
+ if(studio){
+ const {left,top,bottom,span}=studio()
+ w=Math.max(span*innerWidth/(innerWidth-left),29*innerWidth/(innerHeight-top-bottom))
+ camera.position.x=-1.6-left*w/(2*innerWidth)
+ camera.position.z=14.75+(bottom-top)*w/(2*innerWidth*.958)
+ }else{
+ camera.position.x=0;camera.position.z=15
+ }
+ camera.updateMatrixWorld()
 
  camera.left=-w/2;camera.right=w/2;camera.top=w/ratio/2;camera.bottom=-camera.top
  updateView()

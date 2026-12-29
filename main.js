@@ -6,7 +6,9 @@ import {render,ground,screen} from './scene.js'
 import {types,busy,services,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor} from './game.js'
 import {airfield,stripBy,classes,aircraftSize,runwayFits} from './airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,gateReason,treating,freeStands} from './movement.js'
-import {projects} from './projects.js'
+import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
+import {drawAtlas,legend,layers} from './atlas.js'
+import {masterPlan} from './planning.js'
 import {voteCard,recap} from './diagrams.js'
 import {dist} from './geometry.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
@@ -29,6 +31,7 @@ ws.onmessage=e=>{
  if(data.pointers){syncPointers(data.pointers);return}
  if(data.id){
  me=data.id;code=data.code
+ clearAddress()
  history.replaceState(null,'','#'+code)
  if(panel==='lobby')closePanel()
  $('team').title='Room '+code+' · Invite friends'
@@ -226,10 +229,26 @@ function placeOverlay(el){
  el.style.transform='translate('+x+'px,'+y+'px)'
 }
 function select(id){selected=id;send('select');update()}
+const inspect=$('inspect'),keyPanel=$('live-key')
+let activeLayer='',keyStamp=''
+inspect.onclick=()=>{
+ activeLayer=activeLayer==='land'?'air':activeLayer?'':'land'
+ inspect.setAttribute('aria-pressed',String(!!activeLayer))
+ inspect.textContent=activeLayer?(layers[activeLayer]+(activeLayer==='land'?' · Next':' · Close')):'City map'
+ keyStamp=''
+}
 function frame(t){
+ if(workshopFrame(t/1000)){requestAnimationFrame(frame);return}
+
  if(!state)render([],null,t/1000,()=>{})
  if(state){
  const s=state
+ drawAtlas(s,activeLayer,null,true)
+ if(keyStamp!==activeLayer+'|'+activeLayout){
+ keyStamp=activeLayer+'|'+activeLayout
+ keyPanel.hidden=!activeLayer
+ if(activeLayer)keyPanel.innerHTML=legend(masterPlan(s),activeLayer)
+ }
  const focus=s.planes.find(a=>a.id===selected)
  const wake=s.wakes[focus?.runway]
  const noGate=airborne(focus)&&!freeStands(s,focus).length
@@ -349,16 +368,23 @@ document.addEventListener('keydown',e=>{
  select(planes[(index+(e.key==='ArrowRight'?1:-1)+planes.length)%planes.length].id)
  }else if(!panel&&commands[e.key-1])$(commands[e.key-1]).click()
 })
-if(/^[A-Z0-9]{6}$/.test(code))connect(code)
-else{
- show('lobby','<h2>Runway Roulette</h2><p>1–5 controllers · Two 2-minute shifts</p><button id="create">Create room</button><p>Play solo or invite friends from Crew.</p><form><input aria-label="Room code" placeholder="Room code" maxlength="6" pattern="[a-zA-Z0-9]{6}" required><button>Join room</button></form>',false)
+function workshop(){
+ closePanel()
+ openWorkshop(lobby,connect)
+}
+function lobby(){
+ show('lobby','<h2>Runway Roulette</h2><p>1–5 controllers · Two 2-minute shifts</p><button id="create">Create room</button><button id="workshop-button">Airport workshop</button><p>Plan a custom layout or invite friends from Crew.</p><form><input aria-label="Room code" placeholder="Room code" maxlength="6" pattern="[a-zA-Z0-9]{6}" required><button>Join room</button></form>',false)
  const enter=room=>{
  dialog.querySelectorAll('button').forEach(b=>b.disabled=true)
  connect(room)
  }
  $('create').onclick=()=>enter('new')
+ $('workshop-button').onclick=workshop
  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();enter(e.target.querySelector('input').value.toUpperCase())}
 }
+if(/^[A-Z0-9]{6}$/.test(code))connect(code)
+else if(new URLSearchParams(location.search).has('planner'))workshop()
+else lobby()
 dialog.addEventListener('click',e=>{
  if(e.target.id==='new'){location.hash='';location.reload()}
  if(e.target.id==='retry')location.reload()
