@@ -106,3 +106,22 @@ test('five controllers share one runway and disconnected owners release flights'
  code='BAD000'
  assert.equal((await once(connect(),'close'))[0],4004)
 })
+test('solo can complete both shifts with either contract and no clock shortcuts',()=>{
+ for(const deal of ['casino','cargo']){
+ const s=fresh(32)
+ for(let n=0;n<2500&&s.phase!=='over';n++){
+ if(s.phase==='vote')startNextShift(s,[deal])
+ for(const p of s.planes){
+ if(p.state==='At gate')command(s,p.id,p.step<3?'service':'clear',1)
+ if(p.state==='Inbound')command(s,p.id,'hold',1)
+ }
+ const next=s.planes.filter(p=>p.state==='Holding').sort((a,b)=>a.fuel-b.fuel)[0]
+ if(next)command(s,next.id,'clear',1)
+ tick(s,.1)
+ }
+ assert.equal(s.time,0)
+ assert.equal(s.deal,deal)
+ assert.ok(s.lives>0)
+ assert.ok(s.score>=500)
+ }
+})

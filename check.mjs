@@ -18,8 +18,12 @@ async function open(url,width,height,room){
 try{
  const url=new URL(process.env.URL||'http://localhost:5173')
  if(!url.searchParams.has('graphics'))url.searchParams.set('graphics','low')
+ url.searchParams.set('stats','')
  const page=await open(url.href,1366,768)
  await page.waitForTimeout(600)
+ const stats=await page.locator('output').textContent()
+ console.log(stats)
+ assert.ok(parseInt(stats)<30)
  await page.screenshot({path:'/tmp/view.jpg'})
  const friend=await open(url.href,1920,1080,new URL(page.url()).hash.slice(1))
  await friend.screenshot({path:'/tmp/desktop.jpg'})
@@ -29,6 +33,16 @@ try{
  await page.mouse.wheel(0,-300)
  await page.waitForFunction(w=>document.querySelector('.selected').offsetWidth>w,before)
  assert.equal(await tagWidth(friend),other)
+ // Point at Gate B while zoomed. Its projected location should match on the other screen.
+ const gate='.stand:has-text("Gate B")'
+ await page.locator(gate).hover()
+ const dest=await friend.locator(gate).boundingBox()
+ await friend.waitForFunction(({x,y,width,height})=>{
+ const el=document.querySelector('.peer')
+ if(!el)return false
+ const mat=new DOMMatrix(getComputedStyle(el).transform)
+ return Math.hypot(mat.e-x-width/2,mat.f-y-height/2)<8
+ },dest)
  await page.mouse.dblclick(680,380)
  await page.waitForFunction(w=>document.querySelector('.selected').offsetWidth===w,before)
  await friend.keyboard.press('ArrowRight')

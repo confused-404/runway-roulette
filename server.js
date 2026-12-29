@@ -22,7 +22,8 @@ function resolveVote(r){
 }
 function broadcast(r){
  const data={game:r.game,crew:r.players.map(({id,selected,vote})=>({id,selected,vote}))}
- for(const c of r.players)send(c,data)
+ const packet=JSON.stringify(data)
+ for(const c of r.players)if(c.readyState===1&&c.bufferedAmount<65536)c.send(packet)
 }
 new WebSocketServer({server,path:'/play',maxPayload:1024}).on('connection',(c,req)=>{
  let code=req.url.split('?')[1]
@@ -70,7 +71,9 @@ setInterval(()=>{for(const r of rooms.values()){
  const pointers=r.players.filter(c=>c.cursor).map(c=>[c.id,...c.cursor,c.selected])
  if(pointers.length){
  const packet=JSON.stringify({pointers})
- for(const c of r.players)if(c.readyState===1&&c.bufferedAmount<65536)c.send(packet)
+ for(const c of r.players)if(c.lastPointers!==packet&&c.readyState===1&&c.bufferedAmount<65536){
+ c.send(packet);c.lastPointers=packet
+ }
  }
  tick(r.game,.1)
  resolveVote(r)

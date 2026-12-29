@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen} from './scene.js'
-import {types,busy,services,fix,gates,district} from './game.js'
+import {types,busy,services,fix,gates,district,detour} from './game.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
 const $=id=>document.getElementById(id)
 const icon=n=>'<i data-lucide="'+n+'"></i>'
@@ -90,7 +90,7 @@ function updateMap(s,p,active){
  el.world=[-11,z,y]
  el.hidden=!active
  el.disabled=s.deal==='casino'&&side===district(s.seed)
- el.textContent=(i?'South':'North')+(el.disabled?' ×':side===district(s.seed)?' +2s':'')
+ el.textContent=(i?'South':'North')+(el.disabled?' ×':p&&detour(p,side)?' +'+detour(p,side)+'s':'')
  el.classList.toggle('chosen',p?.route===side)
  })
  stands.forEach((el,i)=>{
@@ -111,10 +111,13 @@ function syncPointers(list){
  el.world=[x,z];el.textContent='P'+id+(flight?' · '+flight:'')
  }
 }
-let mouse
+let mouse,lastCursor
 window.addEventListener('pointermove',e=>{mouse=[e.clientX,e.clientY]})
 setInterval(()=>{
- if(mouse&&state&&!panel)send('cursor',null,ground(...mouse))
+ if(!mouse||!state||panel)return
+ const coords=ground(...mouse)
+ const key=coords.join(',')
+ if(key!==lastCursor){send('cursor',null,coords);lastCursor=key}
 },80)
 function placeOverlay(el){
  if(el.hidden)return
@@ -204,7 +207,7 @@ function modalUpdate(){
  if(phase==='vote')$('votes').textContent=Math.ceil(state.voteTime)+'s · '+crew.map(c=>'P'+c.id+' · '+(c.vote||'deciding')).join('   ')
 }
 $('team').onclick=crewPanel
-$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Choose North or South to set your approach. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
+$('help').onclick=()=>show('help','<h2>Welcome to the tower!</h2><p>Click a plane or its tag, or use ← and → to cycle flights. Scroll to zoom, drag to pan and double-click the map to reset your view. Choose North or South to set your approach. Extra seconds reflect the entry direction and downtown detour. Click a free gate to land there. After two minutes, vote on the next shift.</p><p><b>1 · Land</b> at the first available gate. At the gate, press 1 for each step — Bags, Fuel, Tug, then Launch for 75. Each vehicle serves one gate at a time. Keep a gate free.</p><p><b>2 · Hold</b> to circle higher and save fuel. The bar above each flight shows fuel remaining. Empty tanks cost a heart.</p><p><b>3 · Divert</b> to send a flight away for 50 points.</p><p>Open <b>Crew</b> to invite up to four friends or pass control of a flight. Space pauses the whole room.</p><button id="ok">Got it</button>')
 dialog.addEventListener('click',e=>{if(e.target.id==='ok')closePanel()})
 $('pause').onclick=()=>{
  if(state?.phase==='ready')show('ready','<h2>Ready for takeoff?</h2><p>The clock is stopped until the first command.</p><button id="ok">Back to tower</button>')

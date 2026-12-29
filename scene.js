@@ -51,7 +51,7 @@ const shadowMap=texture(64,64,c=>{
  fade.addColorStop(0,'#0c1a3ac9');fade.addColorStop(1,'#0c1a3a00')
  c.fillStyle=fade;c.fillRect(0,0,64,64)
 })
-const shade=new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false})
+const shade=new T.MeshBasicMaterial({map:shadowMap,opacity:.66,transparent:true,depthWrite:false,depthTest:false})
 const shadows=Array.from({length:5},()=>{
  const m=new T.Mesh(new T.PlaneGeometry(1,1),shade);m.rotation.x=-pi/2;scene.add(m);return m
 })
@@ -82,8 +82,10 @@ function airplane(color){
  cyl(g,white,.58,-.15,s*.93,.21,.09).rotation.z=pi/2
  cyl(g,ink,.63,-.15,s*.93,.149,.015).rotation.z=pi/2
  }
- batch(g);scene.add(g);return g
+ batch(g);return g
 }
+// Reuse the merged model and materials on later arrivals of the same type.
+const models=new Map()
 const fleet=new Map()
 
 const guide=new T.InstancedMesh(new T.SphereGeometry(.09,6,4),new T.MeshBasicMaterial({color:0xffef89,depthTest:false}),48)
@@ -133,7 +135,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  const frames=previousFrame===undefined?1:(now-previousFrame)*60
  previousFrame=now
  for(const [id,g] of fleet)if(!planes.some(p=>p.id===id)){
- scene.remove(g);g.children.forEach(m=>m.geometry.dispose());fleet.delete(id)
+ scene.remove(g);fleet.delete(id)
  }
  ring.visible=false
  let dots=0
@@ -141,7 +143,8 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  const target=position(p),air=['Holding','Inbound'].includes(p.state)
  let g=fleet.get(p.id)
  if(!g){
- g=airplane(types[p.kind][1]);fleet.set(p.id,g)
+ if(!models.has(p.kind))models.set(p.kind,airplane(types[p.kind][1]))
+ g=models.get(p.kind).clone();scene.add(g);fleet.set(p.id,g)
  g.position.set(...target)
  g.rotation.y=[-.37,2.65,2.91,-.65,1][p.slot]
  }
@@ -176,7 +179,11 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  }
  guide.count=dots;guide.instanceMatrix.needsUpdate=true
  renderer.render(scene,camera)
- if(metrics)metrics.textContent=renderer.info.render.calls+' draws · '+renderer.info.render.triangles+' triangles · 320 cars'
+ if(metrics&&now-lastReport>.5){
+ lastReport=now
+ metrics.textContent=renderer.info.render.calls+' draws · '+renderer.info.render.triangles+' triangles · 320 cars'
+ }
 
 }
+let lastReport=-1
 const metrics=new URLSearchParams(location.search).has('stats')?document.body.appendChild(document.createElement('output')):null

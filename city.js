@@ -35,20 +35,43 @@ export function buildCity(scene,s){
  box(x,-.04,z,4,.08,4,road)
  box(x,.02,z,3.15,.08,3.15,0xadc3ae)
  const park=rand()<.22
+ if(park)box(x,.075,z,3,.015,3,0x77c280)
  const dense=Math.sign(z)===district(s.seed)&&Math.abs(x)>9
+ if(!park&&rand()<.27){
+ // A larger parcel replaces four houses with an office or a sports court.
+ if(dense){
+ const h=1.55+rand()*.75
+ box(x,h/2,z,2.26,h,1.95,blue)
+ for(let k=.28;k<h;k+=.32)box(x,k,z,2.32,.055,2.02,0x94ced7)
+ box(x,h,z,2.36,.12,2.09,ivory)
+ box(x-.36,h+.14,z,.94,.25,.72,0x7790a3)
+ }else{
+ box(x,.09,z,2.68,.04,1.68,ivory)
+ for(const dx of [-.65,.65])box(x+dx,.12,z,1.23,.03,1.56,0x42a9ac)
+ for(const sign of [-1,1]){tree(x+sign,z+1.18);tree(x-sign,z-1.2)}
+ }
+ continue
+ }
  for(const dx of [-.74,.74])for(const dz of [-.74,.74]){
  const a=x+dx,b=z+dz
  if(park||rand()<.18){tree(a,b);tree(a+.34,b-.38);continue}
- const h=.33+rand()*(dense?2.2:.73)
+ const h=.33+rand()*(dense&&Math.abs(x)>12?1.7:.73)
  const c=[0x80a7be,0xeca082,0xf6d998,0xb3b1cc,0x68b9bc][Math.floor(rand()*5)]
- box(a,.07+h/2,b,1.14,h,1.17,c)
- box(a,h+.09,b,1.22,.09,1.24,ivory)
- box(a+.13,h+.18,b,.65,.12,.45,blue)
- if(h>1)for(let k=.34;k<h;k+=.42)box(a,k,b+.59,.91,.17,.03,blue)
+ const w=.74+rand()*.48,d=.82+rand()*.34
+ box(a+.13,.075,b+.12,w+.18,.02,d+.14,0x7e9c92)
+ box(a,.07+h/2,b,w,h,d,c)
+ box(a,h+.09,b,w+.06,.09,d+.06,rand()<.48?ivory:c)
+ if(rand()>.36)box(a+.08,h+.18,b,w*.58,.12,d*.46,rand()<.5?blue:0x9caebb)
+ if(h>1)for(let k=.34;k<h;k+=.42)box(a,k,b+d/2,w*.8,.17,.03,blue)
  }
  }
  // Airport perimeter, service lanes, terminal and two runway turnoffs.
  box(0,0,0,19.2,.08,11.2,lawn)
+ // Runway safety area and approach lights.
+ for(let n=0;n<11;n++)box(n*1.6-8,.046,3.46,.78,.008,2.02,0x89c170)
+ for(const sign of [-1,1])for(let n=0;n<4;n++){
+ box(sign*(9.15+.12*n),.14,.65,.06,.09,1.35-.22*n,0xff864f)
+ }
  for(let x=-9;x<9;x+=.67)tree(x,4.95+rand()*.34)
  for(let x=-9;x<=9;x+=.72)if(Math.abs(x)>7)tree(x,-5)
  box(0,.06,-3.15,17.4,.06,3.95,0xa3afae)

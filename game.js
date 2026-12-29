@@ -4,7 +4,11 @@ export const types=[
 export const gates=s=>s.deal==='cargo'?[-5,-1,3,7]:[-5,-1,3]
 export const district=seed=>seed%2?1:-1
 export const fix=(seed,side)=>[-11,2.2,side*(side===district(seed)?6:4)]
-const slots=[[-14,3,1],[13,3,-2],[7,3,6],[-6,3,6],[12,3,5]]
+const slots=[[-14,3,1],[13,3,-2],[7,3,5],[-6,3,5],[12,3,5]]
+export function detour(p,side){
+ const entry=Math.sign(slots[p.slot][2])
+ return (side===entry?0:3)+(side===district(p.seed)?1:0)
+}
 export function startNextShift(s,votes){
  if(s.phase!=='vote')return
  s.deal=votes.filter(v=>v==='cargo').length>votes.length/2?'cargo':'casino'
@@ -17,7 +21,7 @@ function spawn(s){
  const slot=slots.findIndex((_,i)=>!s.planes.some(p=>p.slot===i))
  if(slot<0)return
  const n=s.count++,kind=n<3?n:s.deal==='cargo'&&n%3===0?4:(n+Math.floor(n/4))%4
- s.planes.push({id:['SK','FL','BJ','ST','MC'][kind]+(101+n*17),slot,kind,seed:s.seed,route:s.deal==='casino'?-district(s.seed):slot%2? -1:1,state:'Inbound',fuel:types[kind][2],age:0,owner:0})
+ s.planes.push({id:['SK','FL','BJ','ST','MC'][kind]+(101+n*17),slot,kind,seed:s.seed,route:s.deal==='casino'?-district(s.seed):Math.sign(slots[slot][2]),state:'Inbound',fuel:types[kind][2],age:0,owner:0})
 }
 export function fresh(seed=1){
  const s={seed,shift:1,time:120,score:0,lives:3,planes:[],count:0,next:18,wake:0,deal:'',phase:'ready',notice:'',ttl:0}
@@ -44,11 +48,12 @@ export function command(s,id,action,who,to){
  if(p.state==='At gate'&&p.step<services.length)return 'Finish ground service first'
  if(!active&&p.state!=='At gate')return 'Already cleared'
  if(busy(s))return 'Runway occupied'
+ if(!active&&s.planes.some(a=>a.state==='Taxiing'))return 'Taxiway occupied'
  if(s.wake>0&&p.kind!==4)return 'Wait for the wake to clear'
  if(active){
  const gate=gates(s).find(x=>(to===undefined||to===x)&&!s.planes.some(a=>a.gate===x))
  if(gate===undefined)return to===undefined?'Gates full! Launch a departure':'Gate unavailable'
- p.gate=gate;p.duration=types[p.kind][3]+(p.route===district(s.seed)?2:0);p.start=position(p);p.state='Landing'
+ p.gate=gate;p.duration=types[p.kind][3]+detour(p,p.route);p.start=position(p);p.state='Landing'
  }else p.state='Departing'
  p.age=0
  }else if(action==='hold'&&active){
