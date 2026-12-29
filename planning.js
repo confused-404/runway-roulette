@@ -1,7 +1,8 @@
 import { planCity } from './zoning.js'
-import { airfield, onStrip } from './airfield.js'
+import { streetCrossings } from './land.js'
+import { airfield } from './airfield.js'
 import { available, history } from './projects.js'
-import { add, sub, mul, normal, dist, dot, inside, overlap, pointDistance, rect, mix } from './geometry.js'
+import { add, sub, mul, normal, dot, inside, overlap, overSegment } from './geometry.js'
 
 // The runway leads the height and noise analysis. Values are stylized game
 // units. Arrival/departure protections expand with distance from the strip.
@@ -41,62 +42,8 @@ export function heightCap(zone, at, margin = 0) {
   return 0.52 + Math.max(0, along - margin) * (zone.outbound ? 0.21 : 0.162)
 }
 
-function makeFootprint(land) {
-  // Decompose the union of axis-aligned acquisitions. Only outer sides
-  // become fences, and overlaps count once in reports and voting previews.
-  const xs = [...new Set(land.flatMap((b) => b.polygon.map((p) => p[0])))].sort((a, b) => a - b)
-  const zs = [...new Set(land.flatMap((b) => b.polygon.map((p) => p[1])))].sort((a, b) => a - b)
-  const boxes = land.map((b) => [...b.polygon[0], ...b.polygon[2]])
-  const owns = ([x, z], margin = 0) =>
-    boxes.some(([l, t, r, b]) => x >= l - margin && x <= r + margin && z >= t - margin && z <= b + margin)
-  const cells = [],
-    border = []
-  let area = 0
-  for (let i = 1; i < xs.length; i++)
-    for (let j = 1; j < zs.length; j++) {
-      const x = xs[i - 1],
-        u = xs[i],
-        z = zs[j - 1],
-        v = zs[j]
-      const center = [(x + u) / 2, (z + v) / 2]
-      if (!owns(center)) continue
-      area += (u - x) * (v - z)
-      const p = [
-        [x, z],
-        [u, z],
-        [u, v],
-        [x, v],
-      ]
-      cells.push(p)
-      for (let k = 0; k < 4; k++) {
-        const a = p[k],
-          b = p[(k + 1) % 4],
-          mid = mix(a, b, 0.5)
-        if (!owns(add(mid, mul(sub(mid, center), 0.001)))) border.push([a, b])
-      }
-    }
-  return { area, owns, boxes, cells, border }
-}
-
-function streetCrossings(city, footprint) {
-  const tunnels = []
-  for (const street of city.streets) {
-    let start
-    for (const [i, p] of street.path.entries()) {
-      const under = footprint.owns(p, 0.12)
-      if (under && !start) start = street.path[Math.max(0, i - 1)]
-      if (start && (!under || i === street.path.length - 1)) {
-        if (street.kind === 'bridge') throw Error('Expansion would remove a river crossing')
-        tunnels.push({ kind: street.kind, start, end: p })
-        start = null
-      }
-    }
-  }
-  return tunnels
-}
-
 export function coordinateCity(plan, city) {
-  const footprint = makeFootprint(plan.land)
+  const footprint = plan.footprint
   const zones = plan.runways.flatMap(envelopes)
   const tunnels = streetCrossings(city, footprint)
   const protectedBlocks = [],
@@ -127,10 +74,21 @@ export function coordinateCity(plan, city) {
     .filter((r) => envelopes(r).some((z) => homes.some((p) => inside(p, z.polygon))))
     .map((r) => r.id)
   // Test for candidate land beyond supply, not just the currently occupied buildings.
-  for (const polygon of plan.land.map((l) => l.polygon)) {
-    for (const p of polygon) {
-      if (Math.abs(p[0] - city.world(20, p[1])[0]) < 1.95)
-        throw Error('Airport footprint encroaches on river')
+  const river = city.line(20, -32, 20, 32)
+  for (const lot of plan.land) {
+    const [left, top] = lot.polygon[0],
+      [right, bottom] = lot.polygon[2]
+    for (let i = 1; i < river.length; i++) {
+      const a = river[i - 1],
+        b = river[i]
+      if (
+        Math.min(a[0], b[0]) > right + 1.95 ||
+        Math.max(a[0], b[0]) < left - 1.95 ||
+        a[1] > bottom + 1.95 ||
+        b[1] < top - 1.95
+      )
+        continue
+      if (overSegment(lot.polygon, a, b, 1.95)) throw Error('Airport footprint encroaches on river')
     }
   }
   return {

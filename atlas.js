@@ -68,7 +68,7 @@ function paint(master, layer, previous, live) {
         labels += tag(city.world((b.x + b.u) / 2, (b.z + b.v) / 2), b.use, 'land-label')
       }
     for (const tunnel of tunnels) {
-      const d = path([tunnel.start, tunnel.end])
+      const d = path(tunnel.points)
       shape(d, '#102f49', 5)
       shape(d, '#ffbc65', 2.6, 'none', '6 6')
     }

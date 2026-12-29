@@ -28,18 +28,68 @@ export function drawAirport(master, box) {
       box(x, 0.13, z, 0.073, 0.16, 0.073, 0xeee5c1)
     }
   }
-  for (const { start, end, kind } of tunnels) {
-    const across = normal(unit(start, end))
-    for (const p of [start, end])
-      for (const side of [-1, 1]) {
-        const [x, z] = add(p, mul(across, side * (kind === 'avenue' ? 0.47 : 0.27)))
-        box(x, 0.08, z, 0.16, 0.22, 0.16, amber)
+  // The cut between retaining walls darkens as traffic descends. Only
+  // surface entrances get portals, never buried intersections.
+  for (const { portals, kind } of tunnels) {
+    const w = kind === 'avenue' ? 0.94 : 0.5
+    for (const [p, inside] of portals) {
+      const out = unit(inside, p),
+        side = normal(out)
+      const at = (d, s = 0) => add(add(p, mul(out, d)), mul(side, s))
+      for (let i = 0; i < 4; i++)
+        band(at(i * 0.18), at((i + 1) * 0.18), w, -0.005, 0.025, [0x1e303a, 0x283d48, 0x394d5a, 0x536372][i])
+      for (const sign of [-1, 1]) {
+        band(at(0, (sign * w) / 2), at(0.76, (sign * w) / 2), 0.09, 0.079, 0.22, 0x9bacae)
+        band(at(0, (sign * w) / 2), at(0.76, (sign * w) / 2), 0.063, 0.2, 0.03, cream)
+        band(at(0.04, sign * 0.23 * w), at(0.39, sign * 0.23 * w), 0.04, 0.026, 0.03, 0x879293)
       }
+      band(at(0.015, -w * 0.55), at(0.015, w * 0.55), 0.18, 0.135, 0.21, 0x284658)
+      for (let j = -2; j <= 2; j++) {
+        band(at(0.015, (j - 0.28) * w * 0.2), at(0.015, (j + 0.28) * w * 0.2), 0.18, 0.247, 0.025, amber)
+      }
+    }
   }
   for (const t of plan.terminals) {
     const [x, z] = t.at,
       cargo = t.kind === 'cargo',
       remote = t.kind === 'remote'
+    const gates = plan.stands.filter((g) => g.terminal === t.id)
+    if (gates.length) {
+      const orientation = Math.sign(gates[0].at[1] - z)
+      const taxi = gates[0].join[1]
+      const front = z + orientation * (t.d * 0.5 - 0.05)
+      const edge = taxi - orientation * 0.16
+      const padWidth = t.w + 0.14
+      const mid = (front + edge) * 0.5,
+        depth = Math.abs(front - edge)
+      box(x, 0.057, mid, padWidth, 0.021, depth, cargo ? 0xb49e86 : 0x9fadae)
+      for (let i = 1; i < Math.round(padWidth / 0.94); i++) {
+        const seam = x - padWidth / 2 + (i * padWidth) / Math.round(padWidth / 0.94)
+        box(seam, 0.071, mid, 0.018, 0.006, depth, 0x839497)
+      }
+      box(x, 0.071, edge + orientation * 0.11, padWidth, 0.012, 0.21, 0x839197)
+      const service = front + 0.19 * orientation
+      box(x, 0.082, service, padWidth, 0.02, 0.31, 0x6d8288)
+      for (let d = 0.3; d < padWidth - 0.17; d += 0.52)
+        box(x - padWidth / 2 + d, 0.098, service, 0.23, 0.012, 0.032, cream)
+      // Restrict airside furniture to the gaps between stand envelopes.
+      const sorted = gates.slice().sort((a, b) => a.at[0] - b.at[0])
+      for (let i = 1; i < sorted.length; i++) {
+        const a = sorted[i - 1],
+          b = sorted[i]
+        if (b.at[0] - a.at[0] < 3.65) continue
+        const sx = (a.at[0] + b.at[0]) * 0.5
+        const start = front + orientation * 0.55
+        if (plan.links.some((link) => Math.abs(link.points[0][0] - sx) < 0.62)) continue
+        for (let j = 0; j < 3; j++) {
+          const zz = start + orientation * j * 0.28
+          box(sx, 0.132, zz, 0.34, 0.075, 0.21, 0x414f5c)
+          box(sx, 0.199, zz, 0.29, 0.081, 0.18, j === 0 ? amber : cream)
+        }
+        box(sx + 0.29, 0.402, start, 0.043, 0.66, 0.043, slate)
+        box(sx + 0.29, 0.751, start, 0.25, 0.064, 0.17, cream)
+      }
+    }
     const accent = cargo ? 0xf89535 : remote ? 0xa679d3 : t.id === 'T3' ? 0x1b9c96 : 0x298ab3
     const h = cargo ? 1.04 : remote ? 0.5 : 0.82
     box(x, 0.065, z, t.w + 0.33, 0.035, t.d + 0.19, 0x829292)
@@ -118,6 +168,13 @@ export function drawAirport(master, box) {
       const a = lane.points[i - 1],
         b = lane.points[i],
         width = lane.size === 1 ? 0.62 : lane.size === 2 ? 0.78 : 0.92
+      if (lane.spur) {
+        band(a, b, width + 0.14, 0.085, 0.027, 0x8c9d9e, 0.02)
+        for (const side of [-1, 1]) {
+          const offset = mul(normal(unit(a, b)), side * width * 0.47)
+          band(add(a, offset), add(b, offset), 0.028, 0.104, 0.013, 0xd6d3bd)
+        }
+      }
       if (!lane.spur) {
         band(a, b, width + 0.15, 0.077, 0.052, 0x98a8a5, 0.38)
         band(a, b, width, 0.106, 0.044, slate, 0.3)
@@ -162,6 +219,18 @@ export function drawAirport(master, box) {
         mark(sign < 0 ? 0.06 : r.length - 0.06, (i * r.width) / 9, 0.71, r.width * 0.052)
     }
     for (let n = 1; n < r.length - 0.6; n += 1.05) mark(n, 0, 0.58, 0.065)
+    // Paired touchdown bars and distance markers scale with the strip.
+    for (const sign of [-1, 1]) {
+      for (const d of [2.35, r.length - 2.35]) {
+        mark(d, sign * r.width * 0.28, 0.72, r.width * 0.085)
+      }
+      for (let d = 3.5; d < r.length - 3.5; d += 3.5) {
+        const p = onStrip(r, d, sign * (r.width * 0.5 + 0.23))
+        if (plan.graph.edges.some((e) => pointDistance(p, e.a, e.b) < 0.6)) continue
+        if (plan.runways.some((q) => q !== r && pointDistance(p, q.a, q.b) < q.width / 2 + 0.31)) continue
+        if (footprint.owns(p, -0.22)) mark(d, sign * (r.width * 0.5 + 0.23), 0.21, 0.17, 0x293b4c, 0.02)
+      }
+    }
     // Hold bars are computed from the actual lane/runway intersections.
     for (const edge of plan.graph.edges) {
       if (!edge.crosses.includes(r.id)) continue

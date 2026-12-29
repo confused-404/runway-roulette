@@ -6,10 +6,11 @@ import {
   overlap,
   overSegment,
   segmentDistance,
-  intersections,
+  pointDistance,
   finite,
   coordinate,
 } from './geometry.js'
+import { makeFootprint } from './land.js'
 import { compileTaxiways, route } from './taxi.js'
 import { history, validateProjects } from './projects.js'
 
@@ -81,7 +82,7 @@ export function designAirfield(seed, ids = []) {
   if (has('east')) stand('E', 'T1', [6.9, -3.6], 3, [6.9, apron])
 
   const left = has('remote')
-    ? -16.45
+    ? -16.84
     : has('long')
       ? -16
       : has('deice')
@@ -270,8 +271,8 @@ export function designAirfield(seed, ids = []) {
     }
     if (has('remote')) {
       building('TW', 'remote', -16, -5.08, 3.71, 1.02)
-      stand('W1', 'TW', [-16.45, -3.58], 2, [-16.45, apron], 'remote')
-      stand('W2', 'TW', [-14.66, -3.58], 1, [-14.66, apron], 'remote')
+      stand('W1', 'TW', [-16.84, -3.58], 2, [-16.84, apron], 'remote')
+      stand('W2', 'TW', [-14.76, -3.58], 1, [-14.76, apron], 'remote')
     }
   }
   if (has('maintenance')) {
@@ -327,7 +328,13 @@ export function compileAirfield(raw) {
   const check = (id, test, problem) => {
     if (!test) throw Error(id + ': ' + problem)
   }
-  const plan = { ...raw }
+  const footprint = makeFootprint(raw.land)
+  const plan = { ...raw, footprint }
+  check(
+    'airfield',
+    plan.runways.length && plan.terminals.length && plan.stands.length,
+    'missing operating facilities',
+  )
   for (const item of [
     ...raw.stands,
     ...raw.runways,
@@ -339,11 +346,16 @@ export function compileAirfield(raw) {
     check(item.id, item.id && !ids.has(item.id), 'missing or duplicate airport ID')
     ids.add(item.id)
   }
-  const contains = (p) => raw.land.some((b) => inside(p, b.polygon))
+  const contains = footprint.owns
   plan.runways = raw.runways.map((r) => {
     check(
       r.id,
-      finite(r.a) && finite(r.b) && r.width > 0 && [1, 2, 3].includes(r.size) && runwayFits(r, r.size),
+      finite(r.a) &&
+        finite(r.b) &&
+        Number.isFinite(r.width) &&
+        r.width > 0 &&
+        [1, 2, 3].includes(r.size) &&
+        runwayFits(r, r.size),
       'invalid strip or insufficient length',
     )
     check(r.id, r.entries.length && r.exits.length, 'missing airport access')
@@ -352,7 +364,17 @@ export function compileAirfield(raw) {
     const polygon = corridor(r.a, r.b, r.width, 0.48)
     for (const p of [...r.entries, ...r.exits])
       check(r.id, finite(p) && segmentDistance(p, p, r.a, r.b) < 0.0001, 'portal outside runway')
-    check(r.id, polygon.every(contains), 'runway outside airport land')
+    check(
+      r.id,
+      r.entries.some((p) => runwayFits(r, r.size, p)),
+      'no usable threshold for rated class',
+    )
+    check(
+      r.id,
+      r.exits.some((p) => dist(p, r.a) >= minRoll[r.size] - 0.001),
+      'exit too early for rated class',
+    )
+    check(r.id, footprint.covers(polygon), 'runway outside airport land')
     return { ...r, axis, length, polygon, conflicts: [] }
   })
   for (const r of plan.runways) {
@@ -363,11 +385,13 @@ export function compileAirfield(raw) {
   }
   plan.graph = compileTaxiways(raw.lanes, plan.runways)
   for (const edge of plan.graph.edges) {
-    check(edge.lane, contains(edge.a) && contains(edge.b), 'taxiway outside airport land')
+    const width = [0, 0.62, 0.78, 0.92][edge.size]
+    check(edge.lane, footprint.covers(corridor(edge.a, edge.b, width)), 'taxiway outside airport land')
   }
   const buildings = [...plan.terminals, ...plan.facilities]
   for (const [i, b] of buildings.entries()) {
-    check(b.id, b.polygon.every(contains), 'building outside airport land')
+    check(b.id, finite(b.at) && b.w > 0 && b.d > 0 && inside(b.at, b.polygon), 'invalid building')
+    check(b.id, footprint.covers(b.polygon), 'building outside airport land')
     for (const other of buildings.slice(i + 1))
       check(b.id, !overlap(b.polygon, other.polygon), 'building intersects ' + other.id)
     for (const r of plan.runways) check(b.id, !overlap(b.polygon, r.polygon), 'building intersects ' + r.id)
@@ -378,12 +402,31 @@ export function compileAirfield(raw) {
       }
   }
   for (const link of plan.links) {
+    check(
+      link.id,
+      link.from !== link.to &&
+        ['bridge', 'tunnel'].includes(link.mode) &&
+        link.points.length >= 2 &&
+        link.points.every(finite),
+      'invalid passenger link',
+    )
     for (const id of [link.from, link.to])
       check(
         link.id,
         plan.terminals.some((b) => b.id === id),
         'unknown terminal ' + id,
       )
+  }
+  for (const link of plan.links) {
+    const from = plan.terminals.find((t) => t.id === link.from),
+      to = plan.terminals.find((t) => t.id === link.to)
+    check(
+      link.id,
+      inside(link.points[0], from.polygon) && inside(link.points.at(-1), to.polygon),
+      'link misses terminal',
+    )
+    for (let i = 1; i < link.points.length; i++)
+      check(link.id, footprint.coversEdge(link.points[i - 1], link.points[i]), 'passenger link outside land')
   }
   for (const [i, g] of plan.stands.entries()) {
     check(
@@ -392,7 +435,16 @@ export function compileAirfield(raw) {
       'missing terminal',
     )
     check(g.id, [1, 2, 3].includes(g.size) && finite(g.at) && contains(g.at), 'invalid stand')
+    const clearance = [0, 0.46, 0.55, 0.63][g.size]
+    check(g.id, footprint.covers(rect(...g.at, clearance * 2, clearance * 2)), 'stand outside airport')
     for (const other of plan.stands.slice(i + 1)) check(g.id, dist(g.at, other.at) > 1.35, 'stands overlap')
+    for (const b of buildings) check(g.id, !overSegment(b.polygon, g.at, g.at, clearance), 'stand on ' + b.id)
+    for (const r of plan.runways)
+      check(g.id, !overSegment(r.polygon, g.at, g.at, clearance), 'stand on runway ' + r.id)
+    for (const edge of plan.graph.edges) {
+      if (edge.level || edge.lane === 'stand-' + g.id) continue
+      check(g.id, pointDistance(g.at, edge.a, edge.b) > clearance + 0.31, 'stand obstructs ' + edge.lane)
+    }
     check(
       g.id,
       plan.runways.some(
