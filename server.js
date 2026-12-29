@@ -48,7 +48,7 @@ new WebSocketServer({server,path:'/play',maxPayload:1024}).on('connection',(c,re
  return
  }
  if(action==='select'&&p)c.selected=id
- else if(action==='vote'&&s.phase==='vote'&&['casino','cargo'].includes(to)){c.vote=to;resolveVote(r)}
+ else if(action==='vote'&&s.phase==='vote'&&['casino','cargo','express'].includes(to)){c.vote=to;resolveVote(r)}
  else if(action==='reset'&&s.phase==='over'){r.game=fresh(randomInt(1000000));for(const a of r.players)a.vote=null}
  else if(action==='pause'&&['live','paused'].includes(s.phase))s.phase=s.phase==='live'?'paused':'live'
  else if(action==='pass'&&p&&(!p.owner||p.owner===c.id)){
@@ -77,7 +77,7 @@ setInterval(()=>{for(const r of rooms.values()){
  }
  tick(r.game,.1)
  resolveVote(r)
- if(['live','vote'].includes(r.game.phase)||r.last!==r.game.phase)broadcast(r)
+ if(['live','vote','ready'].includes(r.game.phase)||r.last!==r.game.phase)broadcast(r)
  r.last=r.game.phase
 }},100)
 server.listen(Number(process.env.PORT??5173),'0.0.0.0',()=>console.log('Listening on port '+server.address().port))

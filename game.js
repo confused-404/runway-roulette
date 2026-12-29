@@ -1,21 +1,29 @@
+import {CatmullRomCurve3,Vector3} from 'three'
+export const deals=['casino','cargo','express']
+export const junction=s=>s.deal==='express'?-2:-4-(s.seed%4)*.7
+export const exit=s=>4+(s.seed%3)
+export function taxi(s,g,short){
+ const j=short?junction(s):-8
+ return [[g,-3.6],[g,-1.6],[j-.45,-1.6],[j,.65]]
+}
 export const types=[
  ['Jet','#2986ff',62,8],['Commuter','#ff5245',78,10],['Budget','#ffb71c',44,8],['Student','#a663ef',84,13],['Heavy','#10bbaa',75,11]
 ]
 export const gates=s=>s.deal==='cargo'?[-5,-1,3,7]:[-5,-1,3]
 export const district=seed=>seed%2?1:-1
-export const fix=(seed,side)=>[-11,2.2,side*(side===district(seed)?6:4)]
-const slots=[[-14,3,1],[13,3,-2],[7,3,5],[-6,3,5],[12,3,5]]
+export const fix=(seed,side)=>[-19,3,side*(side===district(seed)?10:7)]
+const slots=[[-23,4,2],[20,4,-6],[10,4,9],[-8,4,-10],[24,4,8]]
 export function detour(p,side){
  const entry=Math.sign(slots[p.slot][2])
  return (side===entry?0:3)+(side===district(p.seed)?1:0)
 }
 export function startNextShift(s,votes){
  if(s.phase!=='vote')return
- s.deal=votes.filter(v=>v==='cargo').length>votes.length/2?'cargo':'casino'
+ s.deal=deals.slice().sort((a,b)=>votes.filter(v=>v===b).length-votes.filter(v=>v===a).length)[0]
  s.phase='live';s.shift=2;s.time=120;s.next=0
- s.notice=s.deal==='cargo'?'MegaCargo • Gate D open':'Casino • Express service, restricted approach'
+ s.notice=s.deal==='express'?'Express spur • Faster departures, closer arrivals':s.deal==='cargo'?'MegaCargo • Gate D open':'Casino • Express service, restricted approach'
  s.ttl=6
- if(s.deal==='casino')for(const p of s.planes)if(['Inbound','Holding'].includes(p.state))p.route=-district(s.seed)
+ if(s.deal==='casino')for(const p of s.planes)if(['Inbound','Holding'].includes(p.state)){p.route=-district(s.seed);delete p.path}
 }
 function spawn(s){
  const slot=slots.findIndex((_,i)=>!s.planes.some(p=>p.slot===i))
@@ -35,9 +43,18 @@ export function command(s,id,action,who,to){
  if(!p||!['ready','live'].includes(s.phase))return
  if(p.owner&&p.owner!==who)return 'Another controller has this flight'
  const active=['Inbound','Holding'].includes(p.state)
+ if(action==='draw'&&active){
+ if(!Array.isArray(to)||!to.length||to.length>10||!to.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)&&Math.abs(a[0])<=34&&Math.abs(a[1])<=19))return 'Invalid path'
+ const side=to.at(-1)[1]<0?-1:1
+ if(s.deal==='casino'&&side===district(s.seed))return 'Approach closed'
+ p.route=side;p.path=to;return
+ }
+ if(action==='taxi'&&p.state==='At gate'){
+ p.short=!!to;return
+ }
  if(action==='route'&&active){
  if(![-1,1].includes(to)||s.deal==='casino'&&to===district(s.seed))return 'Approach closed'
- p.route=to
+ p.route=to;delete p.path
  return
  }
  if(action==='service'&&p.state==='At gate'){
@@ -53,12 +70,17 @@ export function command(s,id,action,who,to){
  if(active){
  const gate=gates(s).find(x=>(to===undefined||to===x)&&!s.planes.some(a=>a.gate===x))
  if(gate===undefined)return to===undefined?'Gates full! Launch a departure':'Gate unavailable'
- p.gate=gate;p.duration=types[p.kind][3]+detour(p,p.route);p.start=position(p);p.state='Landing'
- }else p.state='Departing'
+ p.gate=gate;p.entryAge=p.age;p.start=position(p);p.roll=exit(s)
+ p.duration=types[p.kind][3]+detour(p,p.route)+Math.min(7,Math.max(0,curve(p).getLength()-43)/8)
+ p.state='Landing'
+ }else{
+ p.track=taxi(s,p.gate,p.short);p.duration=p.short?(s.deal==='express'?5:6.5):8
+ p.state='Departing'
+ }
  p.age=0
  }else if(action==='hold'&&active){
  if(p.state==='Holding')return 'Already holding'
- p.state='Holding';p.age=0
+ p.state='Holding'
  }else if(action==='divert'&&active){
  p.start=position(p);p.state='Diverting';p.age=0;s.score-=50
  }else return 'Flight already committed'
@@ -69,9 +91,10 @@ function award(s,p,points){
 }
 export function tick(s,dt){
  if(s.phase==='vote'){s.voteTime=Math.max(0,s.voteTime-dt);return}
+ if(s.phase==='ready')for(const p of s.planes)p.age+=dt
  if(s.phase!=='live')return
  s.time=Math.max(0,s.time-dt);s.ttl-=dt;s.wake=Math.max(0,s.wake-dt)
- if((s.next-=dt)<=0&&s.planes.length<5){spawn(s);s.next=s.shift===2?12:16}
+ if((s.next-=dt)<=0&&s.planes.length<5){spawn(s);s.next=s.deal==='express'?10:s.shift===2?12:16}
  s.planes=s.planes.filter(p=>{
  p.age+=dt
  if(p.remaining){
@@ -87,29 +110,40 @@ export function tick(s,dt){
  p.state='Taxiing';p.age=0;award(s,p,p.kind===4?200:100)
  if(p.kind===4)s.wake=6
  }else if(p.state==='Taxiing'&&p.age>4){p.state='At gate';p.age=0;p.step=0}
- else if(p.state==='Departing'&&p.age>=8){award(s,p,75);if(p.kind===4)s.wake=6;return false}
+ else if(p.state==='Departing'&&p.age>=p.duration){award(s,p,75);if(p.kind===4)s.wake=6;return false}
  return true
  })
  if(s.lives<=0||s.time<=0&&s.shift===2)s.phase='over'
  else if(s.time<=0){s.phase='vote';s.voteTime=15}
 }
 const line=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k)
-export function approach(p,t){
- const start=p.start||position(p),via=fix(p.seed,p.route)
- if(t<.55)return line(start,via,t/.55)
- const f=(t-.55)/.45,u=1-f
- return [u*u*via[0]-24*u*f-8*f*f,.38+1.82*u,.65+(via[2]-.65)*u*u]
+const cache=new WeakMap()
+function curve(p){
+ if(cache.has(p))return cache.get(p)
+ const start=p.start||position(p)
+ const a=(p.entryAge??p.age)*.47+p.slot
+ const points=p.path?.map(([x,z])=>[x,3.6,z])||[fix(p.seed,p.route)]
+ const c=new CatmullRomCurve3([start,[start[0]+3*Math.cos(a),start[1],start[2]-3*Math.sin(a)],...points,[-20,2.6,p.route*3+.65],[-18,2,.65],[-14,1.35,.65],[-8,.38,.65]].map(v=>new Vector3(...v)))
+ c.arcLengthDivisions=64
+ cache.set(p,c)
+ return c
 }
+export function approach(p,t){return curve(p).getPointAt(t).toArray()}
 export function position(p){
  const t=p.age,g=p.gate
  if(p.state==='Landing'){
- const f=t/p.duration
- return f<.62?approach(p,f/.62):line([-8,.38,.65],[8,.38,.65],(f-.62)/.38)
+ const f=Math.min(1,t/p.duration)
+ return f<.75?approach(p,f/.75):line([-8,.38,.65],[p.roll,.38,.65],(f-.75)*4)
  }
- if(p.state==='Taxiing')return t<1?line([8,.38,.65],[8,.38,-1.6],t):t<3?line([8,.38,-1.6],[g,.38,-1.6],(t-1)/2):line([g,.38,-1.6],[g,.38,-3.6],Math.min(1,t-3))
+ if(p.state==='Taxiing')return t<1?line([p.roll,.38,.65],[p.roll+1,.38,-1.6],t):t<3?line([p.roll+1,.38,-1.6],[g,.38,-1.6],(t-1)/2):line([g,.38,-1.6],[g,.38,-3.6],Math.min(1,t-3))
  if(p.state==='At gate')return [g,.38,-3.6]
- if(p.state==='Departing')return t<1?line([g,.38,-3.6],[g,.38,-1.6],t):t<3?line([g,.38,-1.6],[-8,.38,-1.6],(t-1)/2):t<4?line([-8,.38,-1.6],[-8,.38,.65],t-3):[-8+(t-4)*6,.38+Math.max(0,t-6)**2, .65]
- if(p.state==='Diverting')return line(p.start,[Math.sign(p.start[0])*24,6,13],t/3)
- const [x,y,z]=slots[p.slot],a=t*(p.state==='Holding'?.65:.32)
- return [x+Math.sin(a)*1.65,y+(p.state==='Holding'?.8:0),z+1.1*Math.cos(a)]
+ if(p.state==='Departing'){
+ const f=t/(p.duration-4)*3
+ if(f<3){const i=Math.floor(f),[x,z]=line(p.track[i],p.track[i+1],f-i);return [x,.38,z]}
+ const k=t-p.duration+4
+ return [p.track[3][0]+k*6,.38+Math.max(0,k-2)**2,.65]
+ }
+ if(p.state==='Diverting')return line(p.start,[Math.sign(p.start[0])*38,6,16],t/3)
+ const [x,y,z]=slots[p.slot],a=t*.47+p.slot
+ return [x+6.2*Math.sin(a),y+(p.state==='Holding'?.8:0),z+4.7*Math.cos(a)]
 }
