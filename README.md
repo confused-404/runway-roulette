@@ -2,9 +2,9 @@
 
 Run a metropolitan airport with 1–5 friends. Each online room has its own city, aircraft, clock and development votes. Each controller gets an independent desktop map, a visible pointer and access to every job.
 
-![Interchange hub with a satellite terminal, intersecting runway and south concourse](airport-preview.jpg)
+![Interchange hub with a satellite terminal, intersecting runway and south concourse](docs/images/airport-preview.jpg)
 
-[Game design](DESIGN.md) · [Airport systems and all 28 projects](AIRPORT.md) · [Roadmap and development ledger](ROADMAP.md)
+[Game design](docs/DESIGN.md) · [Airport systems and all 28 projects](docs/AIRPORT.md) · [Roadmap and development ledger](docs/ROADMAP.md)
 
 ## Start a game
 
@@ -32,7 +32,7 @@ Open [the lobby](http://localhost:5173/). **Create room** starts a regional airp
 5. **Coordinate.** Watch teammates’ pointers and selected callsigns. Pass a flight through **Crew**. Scroll to zoom, drag open ground to pan and double-click to reset your view. **City map** cycles the planning overlays. **Space** pauses or resumes the whole room.
 6. **Vote.** Between shifts, compare the gold changes on the plans. Voting closes when everyone present votes or 15 seconds pass. The leftmost tied plan wins. Flights, jobs, score and lives carry over. If all available projects are built, the next shift starts directly.
 
-![Three expansion offers with different impacts on homes and streets](board-preview.jpg)
+![Three expansion offers with different impacts on homes and streets](docs/images/board-preview.jpg)
 
 ## Hosting and recovery
 
