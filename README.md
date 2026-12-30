@@ -1,56 +1,49 @@
 # Runway Roulette
 
-Run a metropolitan airport with one to five controllers across two connected two-minute shifts. See [the design brief](DESIGN.md) for the long-term vision.
+Run a metropolitan airport with 1–5 friends. Each online room has its own city, aircraft, clock and development votes. Each controller gets an independent desktop map, a visible pointer and access to every job.
 
-See the [development ledger and roadmap](ROADMAP.md) for current progress, verification and planned work.
+![Interchange hub with a satellite terminal, intersecting runway and south concourse](airport-preview.jpg)
 
-![Overhead airport with north and south approach controls and three gates](metro-preview.jpg)
+[Game design](DESIGN.md) · [Airport systems and all 26 projects](AIRPORT.md) · [Roadmap and development ledger](ROADMAP.md)
 
-## Play locally
+## Start a game
 
-Use Node.js 24 and npm.
+Use Node.js 24, npm and a laptop or desktop browser with WebGL 2.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 in a WebGL 2 browser on a laptop or desktop.
-For slower devices, open http://localhost:5173/?graphics=low to reduce 3D resolution and disable antialiasing. Add `?stats` to the game address to inspect draw calls, triangle counts and ambient traffic.
-Choose Create room for a separate airport. Play alone or open Crew to share the link or six-character code with up to four friends. Choose Join room to enter an existing airport. Each player uses their own browser and camera.
-For LAN play, open the server's LAN address on each device and enter the same code.
-A localhost link works only on the host computer.
+Open [the lobby](http://localhost:5173/). **Create room** starts a regional airport with two 120-second shifts. **Airport workshop** lets you choose a city seed, compare projects, undo changes and start a two- or four-shift game. Try these starting points.
 
-Select a flight by clicking its plane or tag, or cycle through flights with the left and right arrow keys.
-Drag a flight or its label to sketch an approach. The aircraft follows a smooth curve through the sampled points and automatically joins final. Pick North or South to restore a preset. Added seconds reflect the aircraft's entry side and the downtown detour. Click a green gate to reserve it and clear the approach. Planning a route leaves the clock stopped until someone lands, holds or diverts a flight. Colored pointers show your teammates' positions and selected flights.
+- [Metro gateway](http://localhost:5173/?planner=metropolis&seed=12&shifts=4) includes a procedurally sited outer terminal, freight, three runways and de-icing. Switch between **Airfield**, **Land use** and **Airspace**.
+- [Interchange hub](http://localhost:5173/?planner=hub&seed=21) has crossing traffic between passenger terminals. Preview an outer terminal to see which side of the city the survey favors.
+- [River approach](http://localhost:5173/?planner=river&seed=21) reverses operations and lets the crew try to avoid neighborhood complaints.
 
-- Scroll to zoom, drag the map to pan and double-click the map to reset your own view.
-- Press 1 to land at the first free gate. Drag a parked flight toward the west runway end or the inner junction to choose a departure path. Check the yellow line before launch. At the gate, use 1 for each step in order — Bags, Fuel, Tug and Launch. Each vehicle is shared across all gates. Any controller can take the next step.
-- Press 2 to hold an inbound flight at a higher altitude with reduced fuel consumption.
-- Press 3 to divert for a 50-point penalty.
-- Press Space to pause or resume for everyone.
+**Copy plan** shares a reusable starting layout. To play together, create a room and use **Crew** to share its invite or six-character code. Everyone must reach the same server. On a LAN, open the host’s LAN address on each device. A localhost invite only works on the host computer.
 
-A landing pays 100 points (200 for a heavy) and reserves a gate until departure. Wait for taxi traffic to clear before launching.
-Launching pays 75 points.
-Fuel exhaustion costs one heart.
-Open Crew to pass the next command on your selected flight to another player.
-After shift one, the board pauses play for up to 15 seconds. MegaCargo opens Gate D and brings heavy jets with six seconds of wake. The casino closes one approach and halves service times. Express relocates the inner junction for five-second departures but schedules arrivals every ten seconds. The leftmost tied option wins.
+## Work a shift
 
-![Airport development previews](board-preview.jpg)
+1. **Choose a flight.** Click a plane or tag, or cycle with ← and →. Press **R** to cycle compatible runways. Drag a flight to draw a smooth approach, or choose North or South. Plan before the first clearance, hold or diversion starts the clock.
+2. **Reserve a stand.** Hover a gate to preview the taxi route. Click a compatible gate to clear the flight. For more control, drag from the gate through the desired taxi lanes, release to plan, then press **1** to confirm. With no custom plan, **1** selects an available gate.
+3. **Keep an escape route.** **2** holds an inbound plane or sends a landing plane around before touchdown. **3** diverts an inbound flight for 50 points. Running out of fuel costs a life.
+4. **Turn the plane around.** Press **1** for each job in order. Handle bags or pallets, fuel and tug, then launch. Equipment is shared. Drag a parked plane along the taxiways toward a runway entry to preview its departure. **X** restores automatic taxi routing. Leave time for crossings, heavy wake and the winter pad.
+5. **Coordinate.** Watch teammates’ pointers and selected callsigns. Pass a flight through **Crew**. Scroll to zoom, drag open ground to pan and double-click to reset your view. **City map** cycles the planning overlays. **Space** pauses or resumes the whole room.
+6. **Vote.** Between shifts, compare the gold changes on the plans. Voting closes when everyone present votes or 15 seconds pass. The leftmost tied plan wins. Flights, jobs, score and lives carry over. If all available projects are built, the next shift starts directly.
 
- Score, lives, aircraft and pending service carry into shift two.
+![Three expansion offers with different impacts on homes and streets](board-preview.jpg)
 
-## Hosting
+## Hosting and recovery
 
-Run `npm run build` and then `npm start`.
-The Node server serves the production assets and handles WebSockets at `/play` on the same port.
-Set `PORT` to change the default port of 5173.
-Use a single instance behind an HTTPS proxy that supports WebSocket upgrades for remote play.
-Rooms live in memory and disappear when the last controller leaves or the server restarts.
-Anyone with the room code can join an open slot.
-This prototype is intended for trusted groups.
+Run `npm run build` followed by `npm start` to serve the production build. `PORT` defaults to 5173. Use one Node process behind an HTTPS proxy with WebSocket upgrades at `/play` for internet play. Anyone with the code can take an open seat. Use trusted groups while public hosting controls are in development.
 
-## Verification
+Rooms live in memory. A dropped connection reserves the seat for 45 seconds and releases flight assignments to the remaining crew. An empty room freezes during recovery. The same tab can reconnect using its private session ticket. Leaving deliberately releases the seat immediately. Expiring the final seat or restarting the server discards the room.
 
-Run `npm test` for simulation and WebSocket tests.
-For the two-browser check, install Chromium with `npx playwright install chromium`, start the server and run `npm run e2e` in another terminal. Run `node routes.mjs` for the scripted browser check of drawing, taxi selection and the board.
+[Low graphics](http://localhost:5173/?graphics=low) reduces rendering resolution and disables antialiasing. Add `?stats` or `&stats` to inspect draw calls, triangles and ambient vehicles.
+
+## Verify
+
+- `npm test` runs the simulation, layout, room and network tests.
+- `npm run capacity` exercises four shifts across eight starting layouts with one and five scripted controllers.
+- Install Chromium with `npx playwright install chromium` and its host dependencies. Start the server, then run `npm run e2e` for the two-browser sortie and `npm run e2e:airports` for the workshop, routes, ground operations, skyline, gateway, ramp, districts and recovery checks. The scripts use port 5173 by default. Set the `URL` environment variable to override the server origin. Browser captures go to `/tmp`.

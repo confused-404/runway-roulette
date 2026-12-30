@@ -1,8 +1,8 @@
 # Runway Roulette · Development ledger
 
-See [the complete design direction](DESIGN.md) for the two original briefs, including the longer-term event and animation library.
+Updated 2026-12-30 · Playable desktop prototype · Public hosting pending
 
-Last updated 2026-12-29 · Playable local prototype · Public hosting pending
+[Original game direction and event library](DESIGN.md) · [Airport architecture and project catalog](AIRPORT.md) · [Controls and verification commands](README.md)
 
 ## Game direction
 
@@ -10,23 +10,17 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 
 ## Current build
 
-| Area | Playable now | Remaining work |
+| Area | Playable today | Next test or limitation |
 | --- | --- | --- |
-| Rooms | Create a room, join by code or link, see the crew, pass a flight and leave. The server assigns unique six-character codes and caps each room at five. | Public hosting, reconnect grace period and better handling of expired invites |
-| Simulation | Server runs each airport independently at 10 ticks per second. Two two-minute shifts share aircraft, equipment, score and lives. Planning an approach does not start the clock. Pause, lives, score and restart are shared. | Tune demand for solo and larger crews. Resolve stale selections after flights leave. |
-| Airport | Seeded city blocks and skyline, one runway, seeded turnoffs, three or four gates, five active aircraft at most, dynamic urban traffic and a tower | Taxiway occupancy, runway direction switches and ground conflict detection |
-| Approach | Select North or South, preview the approach, click a gate to reserve it, hold to conserve fuel at higher altitude, land or divert. Aircraft have different fuel and landing times. Heavy traffic leaves a six-second wake. | Enforce separation and add go-arounds |
-| Ramp | A parked plane needs Bags, Fuel and Tug in order. Each job uses one shared resource of its type for three seconds, or 1.5 after the casino deal. Any teammate can dispatch the next job. | **Progress bars are temporary.** Replace them with animated baggage trains, workers tossing suitcases, hose connections, spray, tugs and pushback. Add drag assignments, service crossings and debris recovery. |
-| Board | After the first shift, play freezes until everyone votes or 15 seconds elapse. Cargo adds gate D and heavy traffic. Casino closes the downtown route and halves service time. Express relocates the inner taxi spur and shortens arrival intervals. Three symbolic plans show the choices. The leftmost tied plan wins. | More trade-offs that physically change the airport, plus a summary of the winning vote |
-| Controls | Visible world-space teammate pointers with selected callsigns, mouse selection, independent wheel zoom, drag pan, double-click reset, arrow-key selection, 1/2/3 actions, shared Space pause, help and sound toggle | More visible camera hints, remapping, motion and contrast options |
-| Rendering | WebGL 2, instanced city blocks, 320 shader-animated cars, cached aircraft models, soft altitude shadows, optional low graphics and a draw counter | Profile sustained frame rate on real laptops and review the production bundle warning |
-
-## Current foundation and gaps
-
-- The seed determines parcel contents and which approach faces downtown. The zoning plan separates straight downtown blocks, an angled older neighborhood, quieter residential streets, an approach greenbelt, a freight district and curved waterfronts. Cargo develops the yard into a depot and dispatches trucks. The casino occupies a reserved parcel. The runway remains fixed while the exit and intermediate taxi junction vary by seed. A contract can open a gate or add a tower and restrict airspace. Next, derive taxi connections, approach envelopes and expansion parcels from a common validated graph.
-- Drag an airplane to sketch up to ten approach samples or choose a preset. A live, outlined cubic Bézier preview uses the same geometry as the aircraft. A stroke simplifier discards small hand movements and preserves turns. Departure strokes snap to one of two legal taxi routes. Inbound taxiing follows the seeded exit. There is no segment reservation, wind or collision model yet.
-- The first measured 1366×768 opening scene used 17 draws for three aircraft, the city, route preview and traffic. The 320 cars share one GPU draw and never enter room snapshots. This is a rendering workload, not 320 independently simulated aircraft. The browser check requires fewer than 30 opening draws. Real-device frame-time profiling remains open.
-- Add visible cursor actions for route editing, a ping and explicit transfer acknowledgement. Current cursors show position and selected flight.
+| Rooms | Independent rooms with six-character codes, invitation links, visible crew pointers, selected callsigns, handoff, shared pause and restart. Brief disconnects reserve the seat for 45 seconds and release assigned flights. | Test real internet loss, stale sockets and five people on different networks. |
+| Simulation | The server advances each room at 10 Hz. Two or four 120-second shifts share jobs, aircraft, score and lives. Demand depends on crew and runway capacity. Three or four opening aircraft can grow to five through eight active flights. | Measure human workload and explain delays in the recap. |
+| Workshop | Seven starting layouts plus a generator. Compare airfield, land and airspace, add projects, remove dependents, undo, copy a plan or create a room. | Support more orientations, new survey areas and phased construction. |
+| Airport | Extend or connect terminals, survey T4, refit gates, add remote stands, freight aprons, fuel service, winter treatment, taxi bypasses and parallel or crossing strips. Reverse direction or close a lane. | Expand the current modular construction system and test new seeds at every mutation. |
+| Air and ground | Draw a smoothed approach, choose a runway, preview a gate, trace either taxi leg or use automatic routing. Timed crossings, wake and pad occupancy can block clearances. Go around, hold or divert. | Add hold-short controls and airborne conflict warnings. |
+| Ramp | Shared baggage, pallet loaders, fuel and tug crews with animated vehicles, hoses, loading and spray. | **Progress bars are temporary.** Replace them with legible full service animations and independent vehicle paths. |
+| City | Seeded districts, curved waterfront, housing, parks, freight and bridge traffic. Land acquisition, underpasses, roof limits and noise exposure follow the field. New homes, a tower and neighborhood reports affect play. | Model road capacity, affected businesses and residents responding over several shifts. |
+| Board | 26 projects with prerequisites and exclusions. Up to three illustrated proposals show construction and city impacts. All present voting or 15 seconds ends the ballot. Leftmost wins a tie. | Show the consequences of each vote at shift end and balance choices through party tests. |
+| Desktop | Independent zoom, pan and reset, mouse and keyboard commands, crew panel, help, sound and map overlays. Batched 3D assets, altitude shadows, 320 ambient cars, low graphics and live counters. | Profile real laptop GPUs and test legibility with eight flights and five pointers. |
 
 ## Session ledger
 
@@ -53,49 +47,45 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Animated instanced ramp vehicles, pallet lifts, baggage carts, fuel hoses and de-icing, aligned parked headings and batched each plane into one mesh. | Five aircraft servicing simultaneously with ambient traffic used 17 draw calls at 1536×864. Checked the service animation and spray at close zoom. These are first-pass animations with timer bars. |
 | 2026-12-29 | Metered traffic to the crew and independent runway capacity, raised large-airport concurrency to eight flights, added paired arrivals, fuel and booking warnings, and narrowed pavement occupation to timed segments. | Scripted four-shift trials on seed 21 completed for all eight workshop choices with both one and five simulated controllers after prioritizing urgent flights. Human balance remains open. |
 | 2026-12-30 | Added same-tab reconnect, reserved seats for 45 seconds, a frozen empty room during recovery and immediate release on deliberate exit. | Chromium restored the controller, selection, runway and hold after reload. Room tests exercise ties, vote deadlines, departures and restart. |
+| 2026-12-30 | Consolidated browser checks on the standard port, refreshed the ballot and city previews and documented the airport architecture, all 26 projects and extension rules. | Production build and 55 tests passed. Ran the nine browser scripts and 16 scripted four-shift trials. Results and limits below. |
 
 ## Verification and limits
 
-- Run `node districts.mjs` with the game running on port 5182 to capture seed and contract previews. Run `npm test` for gate capacity, turnaround, wake, fuel, ownership release, runway contention, room isolation and capacity.
-- Run `npm run build`, then `npm start`. Run `npm run e2e` in another terminal with Playwright Chromium and its Linux dependencies installed. The browser check defaults to low graphics and tests a room join, independent zoom, map pointing, handoff, route and gate selection, service and departure.
-- In this WSL environment Chromium needed `LD_LIBRARY_PATH=/tmp/browserlibs/usr/lib/x86_64-linux-gnu`. That temporary directory is machine-specific.
-- The browser test uses two browser contexts on one machine. Five real remote players, long sessions, network loss and actual laptop GPU performance remain unverified.
-- Rooms live in memory on one server. The last disconnect deletes the room. Anyone with a valid code can join an available slot. A localhost invite only works on the host computer.
-- No public deployment yet. The current server is intended for trusted groups. The production build reports a JavaScript chunk above 500 kB.
+- `npm test` passed 55 tests. Coverage includes geometry, lot clearance, network connectivity, service capacity, movement conflicts, direction changes, wake, vote resolution, seats and separate rooms.
+- `npm run capacity` ran seed 21 across all eight workshop choices with one and five simulated controllers. All 16 trials reached the end of shift four with three lives. Peak concurrency reached eight. The scripted controller prioritizes urgent aircraft, so this verifies feasibility only.
+- Ran the scripts behind `npm run e2e` and `npm run e2e:airports` in Chromium against the production build. Two local browser contexts verified joint play and a shared custom layout. Additional cases covered reload, actual gate K1 arrival, traced taxi plans, wave-off and rejoin. Controlled fixtures also drove the ballot, service scenes and district checks.
+- Observed 13 draw calls for an opening scene and 15–17 on the live Metro gateway. Five simultaneous ramp jobs used 17 draws at 1536×864. All included 320 GPU-animated ambient vehicles. These counters do not establish a frame rate, network capacity or the cost of hundreds of independent agents.
+- The production JavaScript bundle is 676.78 kB minified and 185.83 kB gzipped. Vite flags the chunk size. The local WSL Chromium run used SwiftShader and `LD_LIBRARY_PATH=/tmp/browserlibs/usr/lib/x86_64-linux-gnu`. That path is machine-specific.
+- Rooms live in memory on one server. The last deliberate exit or final seat expiry removes the room. Anyone with the code can take a free seat. A local server is available for trusted play. Public access and remote playtesting remain pending.
 
-## Proposed roadmap
+## Roadmap
 
-Work in priority order. Check an item only after verifying the stated outcome. These are proposed milestones, with no release dates assigned.
+### 1 · Make ground conflicts visible and recoverable
 
-### 1 · Map foundation and online playtest
+- [ ] Show an occupied crossing, its controller and the estimated release time on the pavement. Let a crew hold short or release a flight. Test two crossing aircraft, a late runway reversal and a disconnected controller.
+- [ ] Route a service vehicle across one live taxiway using the same reservations as aircraft. Give it a depot, route, return trip and safe wait location.
+- [ ] Introduce dropped baggage and a dispatchable sweeper. Demonstrate a blocked exit, a delayed pushback, a gate shortage and a successful recovery without restarting.
+- [ ] Animate crews throwing bags, pallet and belt transfers, fuel coupling, spray coverage, tug attachment and pushback. Retire each temporary timer bar when the action and completion remain clear at normal zoom. Keep an accessible status readout.
 
-- [ ] Profile frame-time percentiles and memory over several restarts at 1366×768 and 1920×1080. Stress moving service actors separately from ambient cars.
-- [ ] Generate airport layout variants and test reachability, building clearance, gate access and viable departure routes after each expansion.
+### 2 · Expand the procedural planning system
 
-- [ ] Test vote deadlines, ties, disconnects during voting, restart and verify the recap with multiple humans.
-- [ ] Add a reconnect grace period. A brief network loss should preserve a solo airport and release abandoned assignments after expiry.
-- [ ] Configure a single HTTPS host with WebSocket upgrades at `/play`, room limits and cleanup. Verify invitations across two networks.
-- [ ] Run simultaneous parties of five and two. Confirm independent clocks, scores, votes, restarts and camera movement.
+- [ ] Extend T4's site search to rotated concourses, separate piers, irregular parcels and alternative landside entrances. Preserve occupied stands and protected roads. Expand the traffic shader’s 16-box limit before adding more acquisitions.
+- [ ] Add curved lane templates, grade transitions, alternate winter pads and phased works. Exercise random compatible project sequences in both runway directions with traffic in motion. Track route failures, clearance margins and stranded gates.
+- [ ] Show compensation, road detours and local sentiment across votes. Give a neighborhood a way to object to repeated overflights, then offer a mitigation such as a curfew, insulation or a revised flight path. Relate road queues to staffing and freight delays.
+- [ ] Add visual approach separation, wind shifts, storms, snow clearing, displaced thresholds and temporary runway closures. Warn before a conflict and keep at least one escape route.
 
-- [ ] Evaluate affected parcels, homes and bridge access for expansion previews. Ambient traffic currently has no effect on aircraft or the score.
+### 3 · Online reliability and performance
 
-### 2 · Ground conflicts and recovery
+- [ ] Profile frame-time percentiles, memory, render calls and network load at 1366×768 and 1920×1080 through several restarts. Target 60 fps at 1080p. Stress hundreds of independently moving service actors separately from ambient cars. Evaluate splitting the production bundle.
+- [ ] Add heartbeat timeouts and bounded room creation. Verify abrupt network loss during flight, a ballot and reconnect. Configure one HTTPS host with WebSocket upgrades at `/play` and test invitations across two networks.
+- [ ] Run simultaneous human parties of five and two. Confirm independent clocks, scores, votes, restarts and camera movement. Verify handoff, expired invitations, reconnect and the recap under latency.
 
-- [ ] Model one crossing shared by service vehicles and taxiing planes. Show who owns it and let controllers hold or release traffic.
-- [ ] Add a visible go-around when final approach is blocked. Return the plane to the queue with remaining fuel and a clear recovery route.
-- [ ] Add a baggage spill and a dispatchable sweeper. Demonstrate a recoverable chain from blocked taxiway to delayed departure to gate shortage.
+### 4 · Crew coordination and replayability
 
-### 3 · Coordination and controls
-
-- [ ] Prototype drag-to-dispatch vehicles and custom holding loops with server validation and keyboard alternatives.
-- [ ] Test optional Approach, Tower, Ramp and Ops stations. Provide useful overlays and handoff requests while keeping every shift playable solo.
-- [ ] Show fuel, service progress, wake and hazards near the affected aircraft or pavement. Check readability with all five aircraft active.
-
-### 4 · Replayability and balance
-
-- [ ] Draft sponsor pairs with visible consequences, such as extra capacity versus tighter fuel margins or faster service versus a lost taxi lane.
-- [ ] Add a shift recap showing completed flights, diversions, delays and the effect of the board decision.
-- [ ] Playtest with one, two, three and five controllers. Record idle time, avoidable failures, frame rate and whether each failure was understandable.
+- [ ] Show route editing intent, a ping and handoff acknowledgement. Try drag-to-dispatch vehicles, custom holding loops and optional Approach, Tower, Ramp and Ops overlays. Keep every action available to a solo player.
+- [ ] Test keyboard alternatives, contrast, reduced motion and label placement with eight aircraft. Keep fuel, wake, work progress and closure information near the action.
+- [ ] Build sponsor pairs and incident chains from [the original briefs](DESIGN.md). Show how the winning plan affected delays, fines, diversions and completed flights in each shift recap.
+- [ ] Playtest with one, two, three and five controllers. Record idle time, avoidable failures, perceived fairness and whether players could explain what went wrong. Tune demand, holding fuel and project offers.
 
 ## Maintenance
 

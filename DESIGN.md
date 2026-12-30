@@ -1,6 +1,6 @@
 # Runway Roulette · The airport is the puzzle
 
-This is the design brief, compiled from the original five pillars and the later unified-map and ground-logistics brief. [The ledger](ROADMAP.md) tracks what actually ships. Examples here are design targets, not promises about the current build.
+This is the design brief, compiled from the original five pillars and the later unified-map and ground-logistics brief. [The ledger](ROADMAP.md) tracks what actually ships. The examples describe long-term targets. [Airport growth](AIRPORT.md) covers the implemented systems and project catalog.
 
 ## Experience
 
@@ -64,13 +64,15 @@ Keep the simulation authoritative per room. Transmit compact commands, seeds, ch
 
 ## Street and route implementation notes
 
-**City plan.** `planCity(seed, deal)` decides the land use and public roads before the renderer adds lots. In planning coordinates, `zoneAt(x,z)` returns a use and `world(x,z)` maps it onto the riverbank or historic survey. Keep tools and tests explicit about which coordinate system they use. This is a deterministic layout with seeded variations, not a population simulation.
+**City plan.** `planCity(seed, projects)` decides land use and public roads. The city renderer and the airport survey use the same generated lots. In planning coordinates, `zoneAt(x,z)` returns a use and `world(x,z)` maps it onto the riverbank or historic survey. Keep tools and tests explicit about which coordinate system they use. This is a deterministic layout with seeded variations, not a population simulation.
 
 - Four arterial crossings link the banks. Downtown uses narrow blocks and a square. Its older neighbor follows an angled survey that terminates at the airport boulevard. Local roads end at district boundaries where a full intersection would be redundant.
 - The western approach has an open greenbelt. Beyond it, homes face short streets. Other residential districts use a crescent or paired cul-de-sacs, landscaped setbacks and walking paths. The riverbank streets bend with the river. Outer roads and downtown stay straight.
 - The airport has a freight neighbor, a development yard and a river quay. Cargo turns the yard into a depot and puts trucks on the bridge circuit. The casino takes the reserved parcel beneath a flight path. Each block has a local random stream, so the rest of the city stays recognizable.
-- For future expansion, evaluate affected parcels, count displaced homes, check access to the bridges and show the trade-off on the ballot. Ambient vehicles currently follow sampled circuits. They do not model congestion or cause delays.
+- Expansion previews compare the affected parcels, displaced homes, street underpasses, roof restrictions and exposed households. Bridge access and the river constrain growth. The outer terminal compares two sides of the airport before claiming a site. Neighborhood reports and tower obstructions make runway choice consequential. Ambient vehicles follow sampled circuits. Congestion and construction delays remain design goals.
 
 **References used for design.** The separation of regional goals and local street rules follows [Parish and Müller](https://people.eecs.berkeley.edu/~sequin/CS285/PAPERS/Parish_Muller01.pdf). The street-facing lots and center-to-edge density changes draw on [Citybound’s development notes](https://aeplay.org/citybound-devblog/the-beginning). Terrain and trade routes as settlement anchors appear in [Manor Lords](https://manorlords.com/). The traffic circuits use the same generated street geometry as the map, inspired by [Epic’s City Sample traffic workflow](https://dev.epicgames.com/documentation/en-us/unreal-engine/city-sample-quick-start-for-generating-a-city-and-freeway-in-unreal-engine-5).
 
 For flight drawing, preserve deliberate changes of direction, reject small deviations and fit cubic segments with shared tangent directions. The runway fixes the last tangent. [Schneider’s digitized curve fitting work](https://lhf.impa.br/cursos/tmg/Schneider-1990.pdf) informed the tangent approach. The game uses bounded simplification and distance-based handles for live feedback. The SVG preview projects the same control points the simulation samples.
+
+**On the ground.** A drag from a gate sketches the preferred inbound taxi path. A drag from a parked aircraft sketches its outbound path. Both favor compatible pavement close to the stroke while respecting the required stops, runway length and closures. Retain automatic routing and a keyboard reset for crews working several planes at once. A service vehicle should eventually use these same crossings so a misplaced tug creates a problem that teammates can see and resolve.
