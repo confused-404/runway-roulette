@@ -22,16 +22,39 @@ let state,selected,me,crew=[],message='',until=0
 const tags=new Map()
 let code=location.hash.slice(1).toUpperCase()
 const send=(action,id=selected,to)=>ws?.readyState===1&&ws.send(JSON.stringify({action,id,to}))
-let ws
+let ws,retries=0,retryTimer,leaving=false
+function resumeKey(room){return 'runway-seat-'+room}
+function ticketFor(room){
+ try{return sessionStorage.getItem(resumeKey(room))}catch{return ''}
+}
+function leaveRoom(){
+ leaving=true
+ clearTimeout(retryTimer)
+ try{sessionStorage.removeItem(resumeKey(code))}catch{}
+ if(ws?.readyState===WebSocket.OPEN)ws.close(1000,'leave')
+ history.replaceState(null,'',location.pathname+location.search)
+ location.reload()
+}
 function connect(room){
 code=room
-ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play?'+code)
-ws.onclose=e=>show('lost','<h2>'+(e.code===4001?'Crew is full':e.code===4004?'Room not found':'Tower disconnected')+'</h2><button id="retry">Reconnect</button><button id="new">Back to lobby</button>',false)
+const resume=/^[A-Z0-9]{6}$/.test(room)&&ticketFor(room)
+const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play?'+code+(resume?'&resume='+encodeURIComponent(resume):''))
+ws.onclose=e=>{
+ if(leaving||ws!==socket)return
+ const retry=e.code<4000&&/^[A-Z0-9]{6}$/.test(code)&&retries<6
+ const reason=e.code===4001?'Crew is full':e.code===4004?'Room not found':e.code===4000?'Invalid airport layout':retry?'Reconnecting to the tower…':'Tower disconnected'
+ show('lost','<h2>'+reason+'</h2>'+(retry?'<p>Your seat is held for up to 45 seconds.</p>':'<button id="retry">Reconnect</button>')+'<button id="new">Back to lobby</button>',false)
+ if(retry)retryTimer=setTimeout(()=>connect(code),Math.min(6000,800*2**retries++))
+}
 ws.onmessage=e=>{
  const data=JSON.parse(e.data)
  if(data.pointers){syncPointers(data.pointers);return}
  if(data.id){
  me=data.id;code=data.code
+ retries=0
+ if(data.ticket)try{sessionStorage.setItem(resumeKey(code),data.ticket)}catch{}
+ if(data.selected)selected=data.selected
+ if(panel==='lost'){last='';closePanel();toast('Back in the tower')}
  clearAddress()
  history.replaceState(null,'','#'+code)
  if(panel==='lobby')closePanel()
@@ -376,7 +399,13 @@ function crewPanel(){
  catch{const link=document.createElement('input');link.readOnly=true;link.value=location.href;$('copy').replaceWith(link);link.select()}
  }
  dialog.querySelector('form').onsubmit=e=>{
- e.preventDefault();location.hash=e.target.querySelector('input').value.toUpperCase();location.reload()
+ e.preventDefault()
+ const dest=e.target.querySelector('input').value.toUpperCase()
+ if(dest===code){closePanel();return}
+ leaving=true
+ try{sessionStorage.removeItem(resumeKey(code))}catch{}
+ ws.close(1000,'leave')
+ location.hash=dest;location.reload()
  }
  const leave=document.createElement('button')
  leave.textContent='Leave room'
@@ -464,6 +493,6 @@ if(/^[A-Z0-9]{6}$/.test(code))connect(code)
 else if(new URLSearchParams(location.search).has('planner'))workshop()
 else lobby()
 dialog.addEventListener('click',e=>{
- if(e.target.id==='new'){location.hash='';location.reload()}
- if(e.target.id==='retry')location.reload()
+ if(e.target.id==='new')leaveRoom()
+ if(e.target.id==='retry'){clearTimeout(retryTimer);location.reload()}
 })

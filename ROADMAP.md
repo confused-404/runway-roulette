@@ -52,6 +52,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Separated passenger widebodies from freight jets and added a second cargo terminal, D2 apron and independent pallet loaders. | A generated mixed fleet used the correct stands, D2 supported both a direct 09R arrival and a de-iced departure, and two loaders worked alongside the baggage crew. |
 | 2026-12-29 | Animated instanced ramp vehicles, pallet lifts, baggage carts, fuel hoses and de-icing, aligned parked headings and batched each plane into one mesh. | Five aircraft servicing simultaneously with ambient traffic used 17 draw calls at 1536×864. Checked the service animation and spray at close zoom. These are first-pass animations with timer bars. |
 | 2026-12-29 | Metered traffic to the crew and independent runway capacity, raised large-airport concurrency to eight flights, added paired arrivals, fuel and booking warnings, and narrowed pavement occupation to timed segments. | Scripted four-shift trials on seed 21 completed for all eight workshop choices with both one and five simulated controllers after prioritizing urgent flights. Human balance remains open. |
+| 2026-12-30 | Added same-tab reconnect, reserved seats for 45 seconds, a frozen empty room during recovery and immediate release on deliberate exit. | Chromium restored the controller, selection, runway and hold after reload. Room tests exercise ties, vote deadlines, departures and restart. |
 
 ## Verification and limits
 
