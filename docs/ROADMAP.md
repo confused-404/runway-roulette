@@ -51,6 +51,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 | 2026-12-29 (world rewrite) | Replaced the district templates with a city grown from its river, old town, avenues and motorway. Merged runways, taxiways and turns into one smooth paved surface. Replaced rectangular acquisitions with a polygon survey that realigns roads. Varied the starting airfield by seed. Added shadows, pitched roofs, ponds, car parks and an elevated motorway. Added Airport boulevard and Convention center. | See the results and limits below. Older rows describe the systems this replaced. |
 | 2026-12-29 (roads) | Rebuilt main roads as straights joined by constant-radius curves. Added roundabouts, green triangles, signals with turn lanes and crossings, and folded motorway ramps. Expansions now relocate roads in long straights between junctions and leave stubs of the old road. Cars drive around roundabouts and turn at T junctions. | Four new road tests cover alignment, junction variety, connected branches and traffic paths. |
 | 2026-12-29 (source) | Moved the source into folders by responsibility, split the largest modules, removed circular imports and formatted everything. Straightened small jogs in the airport fence. | 90 tests, the build and all nine browser scripts passed after the moves and again after the splits. |
+| 2026-12-29 (interface) | Split the page script into the connection, shared session, status bar, aircraft tags, map pins, route drawing, pointers, panels and controls. | A recording of the page and its messages across 14 scripted situations matched exactly before and after. All tests and browser scripts passed. |
 
 ## Verification and limits
 
@@ -66,7 +67,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 
 ### Next maintenance step · Organize the source
 
-- [ ] Split `src/ui/main.js`, which still mixes the connection, map pins, route drawing and panels around shared state. Then break up the long functions in `src/game/game.js` and `src/airport/layout.js`.
+- [ ] Break up the long functions in `src/game/game.js` and `src/airport/layout.js`.
 
 ### 1 · Make ground conflicts visible and recoverable
 
