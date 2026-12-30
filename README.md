@@ -4,7 +4,7 @@ Run a metropolitan airport with 1–5 friends. Each online room has its own city
 
 ![Interchange hub with a satellite terminal, intersecting runway and south concourse](airport-preview.jpg)
 
-[Game design](DESIGN.md) · [Airport systems and all 26 projects](AIRPORT.md) · [Roadmap and development ledger](ROADMAP.md)
+[Game design](DESIGN.md) · [Airport systems and all 28 projects](AIRPORT.md) · [Roadmap and development ledger](ROADMAP.md)
 
 ## Start a game
 

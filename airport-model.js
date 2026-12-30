@@ -1,5 +1,7 @@
 import { onStrip } from './airfield.js'
-import { dist, mix, normal, unit, add, mul, pointDistance } from './geometry.js'
+import { dist, mix, normal, unit, add, mul, inside, pointDistance, rect } from './geometry.js'
+import { pavement, laneWidth } from './pavement.js'
+import { intersect, offset, difference } from './shapes.js'
 
 const cream = 0xfff5d9,
   glass = 0x236083,
@@ -9,25 +11,25 @@ const cream = 0xfff5d9,
   red = 0xe85843
 // All shapes feed the same city instance batch. The airport never adds a draw
 // call per building, painted line, runway light or terminal module.
-export function drawAirport(master, box) {
+export function drawAirport(master, box, land) {
+  const paved = pavement(master.plan)
   const { plan, footprint, tunnels, obstacle } = master
   const band = (a, b, w, y, h, c, extra = 0) => {
     const [x, z] = mix(a, b, 0.5)
     box(x, y, z, dist(a, b) + extra, h, w, c, Math.atan2(b[1] - a[1], b[0] - a[0]))
   }
-  // Exact union of acquired parcels, including narrow attachments. Fence
-  // around the exterior only, never between two neighboring concessions.
-  for (const [a, , b] of footprint.cells) {
-    const [x, z] = mix(a, b, 0.5)
-    box(x, -0.012, z, b[0] - a[0], 0.116, b[1] - a[1], 0x8ebc72)
-  }
-  for (const [a, b] of footprint.border) {
-    band(a, b, 0.115, 0.065, 0.04, 0x78907b)
-    for (let i = 0; i < dist(a, b); i += 1.18) {
-      const [x, z] = mix(a, b, i / dist(a, b))
-      box(x, 0.13, z, 0.073, 0.16, 0.073, 0xeee5c1)
+  // Mown stripes and a fence follow the negotiated boundary exactly.
+  land.fill(footprint.region, 0.044, 0x86b766)
+  const [x0, z0, x1, z1] = footprint.box
+  for (let x = Math.floor(x0 / 2.4) * 2.4; x < x1; x += 2.4)
+    land.fill(intersect(footprint.region, [rect(x + 0.6, (z0 + z1) / 2, 1.2, z1 - z0)]), 0.047, 0x8fbf6d)
+  land.fill(difference(footprint.region, offset(footprint.region, -0.17)), 0.05, 0xb9b48f)
+  for (const ring of footprint.region)
+    for (const [i, a] of ring.entries()) {
+      const b = ring[(i + 1) % ring.length]
+      land.wall([a, b], 0.0001, 0.044, 0.17, 0x6f8478)
+      land.wall([a, b], -0.0001, 0.044, 0.17, 0x6f8478)
     }
-  }
   // The cut between retaining walls darkens as traffic descends. Only
   // surface entrances get portals, never buried intersections.
   for (const { portals, kind } of tunnels) {
@@ -62,7 +64,7 @@ export function drawAirport(master, box) {
       const padWidth = t.w + 0.14
       const mid = (front + edge) * 0.5,
         depth = Math.abs(front - edge)
-      box(x, 0.057, mid, padWidth, 0.021, depth, cargo ? 0xb49e86 : 0x9fadae)
+      land.fill(offset([rect(x, mid, padWidth - 0.5, Math.max(0.2, depth - 0.5))], 0.25), 0.068, cargo ? 0xb8a58d : 0xa9b4b2)
       for (let i = 1; i < Math.round(padWidth / 0.94); i++) {
         const seam = x - padWidth / 2 + (i * padWidth) / Math.round(padWidth / 0.94)
         box(seam, 0.071, mid, 0.018, 0.006, depth, 0x839497)
@@ -172,23 +174,23 @@ export function drawAirport(master, box) {
       for (let i = 0; i < 3; i++)
         box(x + w / 2 - 0.24, 0.19, z - 0.42 + 0.34 * i, 0.23, 0.17, 0.29, i === 1 ? red : amber)
   }
+  land.fill(paved.shoulder, 0.09, 0x9aa79b)
+  land.fill(paved.taxi, 0.104, slate)
+  for (const { line, strip } of paved.curves) land.ribbon(line, strip ? 0.035 : 0.05, 0.124, amber)
+  const onRunway = (p, margin = 0) =>
+    plan.runways.some((r) => pointDistance(p, r.a, r.b) < r.width / 2 + margin)
   for (const lane of plan.lanes) {
     for (let i = 1; i < lane.points.length; i++) {
       const a = lane.points[i - 1],
         b = lane.points[i],
-        width = lane.size === 1 ? 0.62 : lane.size === 2 ? 0.78 : 0.92
-      if (lane.spur) {
-        band(a, b, width + 0.14, 0.085, 0.027, 0x8c9d9e, 0.02)
-        for (const side of [-1, 1]) {
-          const offset = mul(normal(unit(a, b)), side * width * 0.47)
-          band(add(a, offset), add(b, offset), 0.028, 0.104, 0.013, 0xd6d3bd)
-        }
-      }
-      if (!lane.spur) {
-        band(a, b, width + 0.15, 0.077, 0.052, 0x98a8a5, 0.38)
-        band(a, b, width, 0.106, 0.044, slate, 0.3)
-      }
-      band(a, b, 0.055, 0.138, 0.015, amber, 0.035)
+        width = laneWidth[lane.size ?? 3]
+      const n = Math.ceil(dist(a, b) / 0.2)
+      for (let k = 0; k < n; k++)
+        if (
+          !onRunway(mix(a, b, (k + 0.5) / n), 0.05) &&
+          !paved.corners.some((c) => dist(c.p, mix(a, b, (k + 0.5) / n)) < c.r)
+        )
+          band(mix(a, b, k / n), mix(a, b, (k + 1) / n), 0.05, 0.122, 0.006, amber, 0.01)
       if (lane.closed) {
         band(a, b, width, 0.142, 0.024, 0x644d42)
         const dir = unit(a, b),
@@ -209,23 +211,32 @@ export function drawAirport(master, box) {
           const p = mix(a, b, d / dist(a, b))
           for (const sign of [-1, 1]) {
             const [x, z] = add(p, mul(side, width * 0.49 * sign))
+            if (onRunway([x, z], 0.1) || plan.graph.edges.some((e) => e.lane !== lane.id && pointDistance([x, z], e.a, e.b) < 0.6)) continue
             box(x, 0.141, z, 0.065, 0.04, 0.065, 0x68ccff)
           }
         }
       }
     }
   }
+  // One asphalt surface, however many strips share it. The longer runway keeps
+  // its markings through an intersection and the shorter one breaks off.
+  land.fill(offset(paved.strips, 0.05), 0.108, 0x7d8b8f)
+  land.fill(paved.strips, 0.114, night)
   for (const [index, r] of plan.runways.entries()) {
-    const h = 0.164 + index * 0.022
+    const h = 0.118
+    const senior = plan.runways.slice(0, index).map((q) => offset([q.polygon], 0.07)[0])
+    const other = plan.runways.filter((q) => q !== r).map((q) => q.polygon)
+    const hidden = (p, edge) => (edge ? other : senior).some((polygon) => inside(p, polygon))
     const angle = Math.atan2(r.axis[1], r.axis[0])
-    const mark = (d, offset, w, depth, color = cream, y = 0.012) => {
-      const [x, z] = onStrip(r, d, offset)
-      box(x, h + y, z, w, 0.012, depth, color, angle)
+    const mark = (d, side, w, depth, color = cream, y = 0.012) => {
+      const [x, z] = onStrip(r, d, side)
+      if (!hidden([x, z])) box(x, h + y, z, w, 0.008, depth, color, angle)
     }
-    band(onStrip(r, -0.48), onStrip(r, r.length + 0.48), r.width + 0.1, h - 0.012, 0.018, 0x879396)
-    band(onStrip(r, -0.43), onStrip(r, r.length + 0.43), r.width, h, 0.016, night)
     for (const sign of [-1, 1]) {
-      mark(r.length / 2, sign * (r.width * 0.5 - 0.087), r.length + 0.74, 0.05)
+      for (let d = -0.3; d < r.length + 0.3; d += 0.2) {
+        const [x, z] = onStrip(r, d + 0.1, sign * (r.width * 0.5 - 0.087))
+        if (!hidden([x, z], true)) box(x, h + 0.008, z, 0.21, 0.008, 0.05, cream, angle)
+      }
       for (let d = 0; d <= r.length; d += 0.66) {
         const p = onStrip(r, d, sign * (r.width * 0.5 + 0.11))
         if (plan.runways.some((q) => q !== r && pointDistance(p, q.a, q.b) < q.width / 2 + 0.15)) continue
@@ -244,7 +255,7 @@ export function drawAirport(master, box) {
     for (let n = 1; n < r.length - 0.6; n += 1.05) mark(n, 0, 0.58, 0.065)
     // Point down the selected departure direction, including after a reversal.
     for (const sign of [-1, 1])
-      band(onStrip(r, 1.21, sign * r.width * 0.18), onStrip(r, 1.61), 0.085, h + 0.028, 0.019, 0x87fff1)
+      band(onStrip(r, 1.21, sign * r.width * 0.18), onStrip(r, 1.61), 0.085, h + 0.014, 0.01, 0x87fff1)
     // Paired touchdown bars and distance markers scale with the strip.
     for (const sign of [-1, 1]) {
       for (const d of [2.35, r.length - 2.35]) {
@@ -268,7 +279,7 @@ export function drawAirport(master, box) {
       const side = normal(unit(a, b))
       for (const delta of [0.13, 0.25]) {
         const p = mix(a, b, (Math.max(d1, d2) - r.width / 2 - delta) / Math.abs(d1 - d2))
-        band(add(p, mul(side, -0.34)), add(p, mul(side, 0.34)), 0.05, 0.146, 0.01, amber)
+        band(add(p, mul(side, -0.34)), add(p, mul(side, 0.34)), 0.05, 0.124, 0.008, amber)
       }
     }
   }

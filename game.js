@@ -1,4 +1,5 @@
 import { communityImpact, settleImpact } from './community.js'
+import { launchBonus, paceFactor, rush } from './civic.js'
 import { CurvePath, CubicBezierCurve3, Vector3 } from 'three'
 import { airfield, aircraftSize, mainId, standBy, stripBy, onStrip, runwayFits } from './airfield.js'
 import { available, history, has, projects, optionsFor } from './projects.js'
@@ -233,7 +234,7 @@ export function demand(s) {
       ? Math.max(8, base - (team === 1 ? 0 : team >= 4 ? 3 : 1.5)) + groundTime * 0.35
       : base + groundTime
   const paired = independent && headroom > 0 && team > 1
-  const delay = paired ? interval * [0.58, 1.42, 1, 1][s.count % 4] : interval
+  const delay = Math.max(5, (paired ? interval * [0.58, 1.42, 1, 1][s.count % 4] : interval) * paceFactor(s))
   const limit = independent && headroom ? 4 : has(s, 'deice') && has(s, 'cargo') ? 2 : 3
   const waiting = s.planes.filter((p) => airborne(p) || p.state === 'Going around')
   const next = incoming(s)
@@ -307,6 +308,7 @@ export function fresh(seed = 1, initial = [], shiftCount = 2) {
       treated: 0,
       fines: 0,
       waveOffs: 0,
+      rush: 0,
       reports: 0,
       quiet: 0,
     },
@@ -487,8 +489,10 @@ export function tick(s, dt) {
   }
   if (s.phase === 'ready') for (const p of s.planes) p.age += dt
   if (s.phase !== 'live') return
+  const beforeRush = rush(s)
   s.time = Math.max(0, s.time - dt)
   s.ttl -= dt
+  const afterRush = rush(s)
   for (const id in s.wakes) s.wakes[id] = Math.max(0, s.wakes[id] - dt)
   s.wake = Math.max(0, ...Object.values(s.wakes))
   s.next = Math.max(0, s.next - dt)
@@ -538,11 +542,21 @@ export function tick(s, dt) {
     } else if (p.state === 'Departing' && p.age >= p.duration) {
       s.stats.launched++
       if (p.wait) s.stats.treated++
-      award(s, p, p.wait ? 125 : 75, p.wait ? ' · winter bonus' : '')
+      const bonus = launchBonus(s)
+      if (bonus.points >= 40) s.stats.rush++
+      award(s, p, (p.wait ? 125 : 75) + bonus.points, (p.wait ? ' · winter bonus' : '') + bonus.label)
       return false
     }
     return true
   })
+  if (afterRush?.state === 'on' && beforeRush?.state !== 'on') {
+    s.next = Math.min(s.next, demand(s).delay)
+    s.notice = 'Convention rush · 30s of extra flights'
+    s.ttl = 4
+  } else if (afterRush?.state === 'soon' && beforeRush?.state !== 'soon') {
+    s.notice = 'Convention opens in 15s · Free up stands'
+    s.ttl = 4
+  }
   if (s.lives <= 0 || (s.time <= 0 && s.shift >= maxShifts(s))) s.phase = 'over'
   else if (s.time <= 0) {
     s.offers = optionsFor(s.seed, history(s), s.shift)

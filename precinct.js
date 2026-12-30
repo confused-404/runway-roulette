@@ -1,15 +1,15 @@
 import { parcel } from './lots.js'
+import { area, intersect } from './shapes.js'
 import { rect, overlap } from './geometry.js'
 import { planCity } from './zoning.js'
 
 // Keep the original survey independent of vote order. Acquiring an unrelated
 // parcel cannot flip a commissioned building to the other side of the field.
-// This search is confined to the rectilinear part of the city's survey.
 const cache = new Map()
 const width = [0, 2.4, 2.97, 3.56]
 const span = (sizes) => sizes.reduce((w, size) => w + width[size], 0.46)
 const rounded = (x) => Math.round(x * 1000) / 1000
-const weight = { core: 8, mixed: 3.4, terrace: 2.5, sports: 2, square: 24 }
+const weight = { airfield: 0.2, core: 8, mixed: 3.4, terrace: 2.5, sports: 2, school: 5, square: 24, farm: 1 }
 export function surveySites(city, sizes) {
   const total = span([...sizes, 3])
   const candidates = []
@@ -23,14 +23,12 @@ export function surveySites(city, sizes) {
       const buildout = rect((left + right) / 2, 12.72 * sign, total + 0.6, 4.48)
       let cost = 0
       for (const b of city.blocks) {
-        const w = Math.min(right + 0.3, b.u) - Math.max(left - 0.3, b.x)
-        const d =
-          Math.min(z * sign + 0.92, sign === 1 ? b.v : -b.z) - Math.max(10.48, sign === 1 ? b.z : -b.v)
-        if (w <= 0 || d <= 0) continue
-        const loss = w * d
+        if (!overlap(buildout, b.boundary)) continue
+        const loss = area(intersect([buildout], [b.boundary, ...b.holes]))
+        if (loss < 0.02) continue
         const acquired = parcel(city, b).lots.filter((lot) => overlap(buildout, lot.polygon))
         impacts.push({ id: b.id, use: b.use, area: rounded(loss), buildings: acquired.length })
-        cost += loss * (weight[b.use] ?? 1.8) + 2.7 + acquired.length * (b.residential ? 4 : 2)
+        cost += loss * (weight[b.use] ?? 1.8) + (b.id === 'airfield' ? 0 : b.use === 'square' ? 60 : 1.4) + acquired.length * (b.residential ? 4 : 2)
       }
       // Stay near the west spine and favor an unobstructed taxi throat.
       cost += (left + 9.4) * 1.7 + (sign === 1 ? 3 : 0)
@@ -58,7 +56,7 @@ export function districtSite(seed) {
 
 // Snap the concourse frontage to its gate mix. The far-end extension adds
 // exactly one bay. Existing gate centers, the trunk and the tunnel stay put.
-export function addDistrict(site, { layout, has, building, stand, land, lane }) {
+export function addDistrict(site, { layout, has, building, stand, lane }) {
   const { sign, left, z } = site
   const south = sign === 1,
     loop = has('ring')
@@ -69,10 +67,6 @@ export function addDistrict(site, { layout, has, building, stand, land, lane }) 
   const apron = sign * depth
   const west = south ? -9.67 : -9.18,
     east = south ? 9.67 : 9.43
-  const parcel = (id, x0, z0, x1, z1) => land(id, x0, sign === 1 ? z0 : -z1, x1, sign === 1 ? z1 : -z0)
-  parcel('district-spine', west - 0.61, south ? 2.55 : 5.55, west + 0.61, depth + 0.64)
-  parcel('district-front', west - 0.61, depth - 0.64, loop ? east + 0.61 : right + 0.34, depth + 0.64)
-  parcel('district-site', left - 0.31, depth - 0.57, right + 0.34, 14.96)
   building('T4', 'satellite', rounded(left + w / 2), z, w, 1.12)
   const westAccess = south
     ? [
@@ -86,8 +80,7 @@ export function addDistrict(site, { layout, has, building, stand, land, lane }) 
     [loop ? east : rounded(right - 0.53), apron],
   ])
   if (loop) {
-    parcel('district-east', east - 0.61, south ? 2.55 : 5.55, east + 0.61, depth + 0.64)
-    const eastAccess = south
+      const eastAccess = south
       ? [
           [8.8, 2.92],
           [east, 3.54],

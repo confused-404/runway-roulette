@@ -43,7 +43,7 @@ test('outer extension and return loop preserve every existing gate and offer a u
         'pier',
       ],
     })
-    assert.ok(footprint.boxes.length <= 16)
+    for (const r of plan.runways) assert.ok(footprint.covers(r.polygon))
     for (const g of base.stands)
       assert.deepEqual(
         plan.stands.find((a) => a.id === g.id),

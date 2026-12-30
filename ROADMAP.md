@@ -1,12 +1,12 @@
 # Runway Roulette · Development ledger
 
-Updated 2026-12-30 · Playable desktop prototype · Public hosting pending
+Updated 2026-12-29 · Playable desktop prototype for private games with friends · Public release is a distant, low priority
 
 [Original game direction and event library](DESIGN.md) · [Airport architecture and project catalog](AIRPORT.md) · [Controls and verification commands](README.md)
 
 ## Game direction
 
-An online party game for 1–5 friends per room on laptops and desktops. Each group runs a separate airport. Everyone sees the same mostly overhead metropolitan airport through their own browser and controls their own camera. Solo play uses the same rules. Keep every job accessible to everyone. Difficulty should come from shared equipment, traffic and decisions players made together.
+An online party game for 1–5 friends per room on laptops and desktops. Phones and tablets are out of scope. Each group runs a separate airport. Everyone sees the same mostly overhead metropolitan airport through their own browser and controls their own camera. Solo play uses the same rules. Keep every job accessible to everyone. Difficulty should come from shared equipment, traffic and decisions players made together.
 
 ## Current build
 
@@ -18,9 +18,9 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | Airport | Extend or connect terminals, survey T4, refit gates, add remote stands, freight aprons, fuel service, winter treatment, taxi bypasses and parallel or crossing strips. Reverse direction or close a lane. | Expand the current modular construction system and test new seeds at every mutation. |
 | Air and ground | Draw a smoothed approach, choose a runway, preview a gate, trace either taxi leg or use automatic routing. Timed crossings, wake and pad occupancy can block clearances. Go around, hold or divert. | Add hold-short controls and airborne conflict warnings. |
 | Ramp | Shared baggage, pallet loaders, fuel and tug crews with animated vehicles, hoses, loading and spray. | **Progress bars are temporary.** Replace them with legible full service animations and independent vehicle paths. |
-| City | Seeded districts, curved waterfront, housing, parks, freight and bridge traffic. Land acquisition, underpasses, roof limits and noise exposure follow the field. New homes, a tower and neighborhood reports affect play. | Model road capacity, affected businesses and residents responding over several shifts. |
-| Board | 26 projects with prerequisites and exclusions. Up to three illustrated proposals show construction and city impacts. All present voting or 15 seconds ends the ballot. Leftmost wins a tie. | Show the consequences of each vote at shift end and balance choices through party tests. |
-| Desktop | Independent zoom, pan and reset, mouse and keyboard commands, crew panel, help, sound and map overlays. Batched 3D assets, altitude shadows, 320 ambient cars, low graphics and live counters. | Profile real laptop GPUs and test legibility with eight flights and five pointers. |
+| City | Each seed grows a river, an old town, radial avenues, a motorway and neighborhoods subdivided to fit between them. The airport boundary follows its pavement, absorbs leftover blocks and pushes avenues around itself, with an underpass only where a detour would be unreasonable. A boulevard and a convention center change demand and income. New homes, a tower and neighborhood reports affect play. | Model road congestion, affected businesses and residents responding over several shifts. |
+| Board | 28 projects with prerequisites and exclusions. Up to three illustrated proposals show construction and city impacts. All present voting or 15 seconds ends the ballot. Leftmost wins a tie. | Show the consequences of each vote at shift end and balance choices through party tests. |
+| Desktop | Independent zoom, pan and reset, mouse and keyboard commands, crew panel, help, sound and map overlays. Batched 3D assets, altitude shadows, static shadows, 460 ambient cars, low graphics and live counters. | Profile real laptop GPUs and test legibility with eight flights and five pointers. |
 
 ## Session ledger
 
@@ -47,18 +47,25 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 | 2026-12-29 | Animated instanced ramp vehicles, pallet lifts, baggage carts, fuel hoses and de-icing, aligned parked headings and batched each plane into one mesh. | Five aircraft servicing simultaneously with ambient traffic used 17 draw calls at 1536×864. Checked the service animation and spray at close zoom. These are first-pass animations with timer bars. |
 | 2026-12-29 | Metered traffic to the crew and independent runway capacity, raised large-airport concurrency to eight flights, added paired arrivals, fuel and booking warnings, and narrowed pavement occupation to timed segments. | Scripted four-shift trials on seed 21 completed for all eight workshop choices with both one and five simulated controllers after prioritizing urgent flights. Human balance remains open. |
 | 2026-12-30 | Added same-tab reconnect, reserved seats for 45 seconds, a frozen empty room during recovery and immediate release on deliberate exit. | Chromium restored the controller, selection, runway and hold after reload. Room tests exercise ties, vote deadlines, departures and restart. |
-| 2026-12-30 | Consolidated browser checks on the standard port, refreshed the ballot and city previews and documented the airport architecture, all 26 projects and extension rules. | Production build and 55 tests passed. Ran the nine browser scripts and 16 scripted four-shift trials. Results and limits below. |
+| 2026-12-30 | Consolidated browser checks on the standard port, refreshed the ballot and city previews and documented the airport architecture, all 26 projects and extension rules. | Production build and 55 tests passed. Ran the nine browser scripts and 16 scripted four-shift trials. |
+| 2026-12-29 (world rewrite) | Replaced the district templates with a city grown from its river, old town, avenues and motorway. Merged runways, taxiways and turns into one smooth paved surface. Replaced rectangular acquisitions with a polygon survey that realigns roads. Varied the starting airfield by seed. Added shadows, pitched roofs, ponds, car parks and an elevated motorway. Added Airport boulevard and Convention center. | See the results and limits below. Older rows describe the systems this replaced. |
+| 2026-12-29 (roads) | Rebuilt main roads as straights joined by constant-radius curves. Added roundabouts, green triangles, signals with turn lanes and crossings, and folded motorway ramps. Expansions now relocate roads in long straights between junctions and leave stubs of the old road. Cars drive around roundabouts and turn at T junctions. | Four new road tests cover alignment, junction variety, connected branches and traffic paths. |
 
 ## Verification and limits
 
-- `npm test` passed 55 tests. Coverage includes geometry, lot clearance, network connectivity, service capacity, movement conflicts, direction changes, wake, vote resolution, seats and separate rooms.
+- `npm test` passed 90 tests, including property checks over ten seeds and five layouts: blocks and lots never overlap, the fence is one piece that covers every facility, realigned roads stay off the airfield and out of the river, and pavement is continuous. Coverage includes geometry, lot clearance, network connectivity, service capacity, movement conflicts, direction changes, wake, vote resolution, seats and separate rooms.
 - `npm run capacity` ran seed 21 across all eight workshop choices with one and five simulated controllers. All 16 trials reached the end of shift four with three lives. Peak concurrency reached eight. The scripted controller prioritizes urgent aircraft, so this verifies feasibility only.
-- Ran the scripts behind `npm run e2e` and `npm run e2e:airports` in Chromium against the production build. Two local browser contexts verified joint play and a shared custom layout. Additional cases covered reload, actual gate K1 arrival, traced taxi plans, wave-off and rejoin. Controlled fixtures also drove the ballot, service scenes and district checks.
-- Observed 13 draw calls for an opening scene and 15–17 on the live Metro gateway. Five simultaneous ramp jobs used 17 draws at 1536×864. All included 320 GPU-animated ambient vehicles. These counters do not establish a frame rate, network capacity or the cost of hundreds of independent agents.
-- The production JavaScript bundle is 676.78 kB minified and 185.83 kB gzipped. Vite flags the chunk size. The local WSL Chromium run used SwiftShader and `LD_LIBRARY_PATH=/tmp/browserlibs/usr/lib/x86_64-linux-gnu`. That path is machine-specific.
+- All nine scripts behind `npm run e2e` and `npm run e2e:airports` passed in installed Chrome on Windows, against the development server. The ground script now checks which taxi link a route uses, since the camera bearing varies by seed. It also covers low graphics.
+- The workshop used 7 draw calls and a live opening 14, with about 330,000–360,000 triangles and 460 ambient vehicles. On a Radeon 760M at 1920×1080, frame callbacks on Metro gateway stayed under 8 ms. That measures the main thread, not GPU time. Eight flights with five pointers has not been profiled.
+- A new city takes well under 0.25 seconds to generate and is then cached. One measured project change took 263 ms to rebuild, a visible hitch in the workshop and at a shift change.
+- The production JavaScript bundle is 814.3 kB minified and 227.3 kB gzipped. Vite flags the chunk size.
 - Rooms live in memory on one server. The last deliberate exit or final seat expiry removes the room. Anyone with the code can take a free seat. A local server is available for trusted play. Public access and remote playtesting remain pending.
 
 ## Roadmap
+
+### Next maintenance step · Organize the source
+
+- [ ] Move the root-level modules, tests and browser scripts into folders by responsibility, such as simulation, airport, city, rendering, interface and checks. Do it as one behavior-preserving change after the world rewrite is committed, so moves and rewrites stay separate in history. Split the largest files along those lines and keep every check passing.
 
 ### 1 · Make ground conflicts visible and recoverable
 
@@ -69,9 +76,10 @@ An online party game for 1–5 friends per room on laptops and desktops. Each gr
 
 ### 2 · Expand the procedural planning system
 
-- [ ] Extend T4's site search to rotated concourses, separate piers, irregular parcels and alternative landside entrances. Preserve occupied stands and protected roads. Expand the traffic shader’s 16-box limit before adding more acquisitions.
-- [ ] Add curved lane templates, grade transitions, alternate winter pads and phased works. Exercise random compatible project sequences in both runway directions with traffic in motion. Track route failures, clearance margins and stranded gates.
-- [ ] Show compensation, road detours and local sentiment across votes. Give a neighborhood a way to object to repeated overflights, then offer a mitigation such as a curfew, insulation or a revised flight path. Relate road queues to staffing and freight delays.
+- [ ] Extend T4's site search to rotated concourses, separate piers, irregular parcels and alternative landside entrances. Preserve occupied stands and protected roads.
+- [ ] Let votes reshape more of city life: transit, stadium events, commuter peaks, business districts and housing that follows access. Each should change demand, staffing or the usable airspace and appear in the streets.
+- [ ] Add grade transitions, alternate winter pads and phased works. Exercise random compatible project sequences in both runway directions with traffic in motion. Track route failures, clearance margins and stranded gates.
+- [ ] Show compensation and local sentiment across votes. Give a neighborhood a way to object to repeated overflights, then offer a mitigation such as a curfew, insulation or a revised flight path. Relate road queues to staffing and freight delays.
 - [ ] Add visual approach separation, wind shifts, storms, snow clearing, displaced thresholds and temporary runway closures. Warn before a conflict and keep at least one escape route.
 
 ### 3 · Online reliability and performance

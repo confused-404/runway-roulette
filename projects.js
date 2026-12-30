@@ -168,6 +168,18 @@ export const projects = {
     benefit: 'Collect 350 points for a residential permit.',
     cost: 'Loud jets over the new homes incur a noise fine.',
   },
+  boulevard: {
+    name: 'Airport boulevard',
+    group: 'City',
+    benefit: 'Widen the airport road. Launches earn 15 more from fuller flights.',
+    cost: 'Easier access brings arrivals about 12% sooner. Frontage lots are cleared.',
+  },
+  convention: {
+    name: 'Convention center',
+    group: 'City',
+    benefit: 'Each shift has a 30s convention rush. Launches during it earn 40 extra.',
+    cost: 'Arrivals come nearly twice as fast during the rush.',
+  },
 }
 export const projectIds = Object.keys(projects)
 export function available(ids, id) {
@@ -212,7 +224,7 @@ export function optionsFor(seed, ids, round = 1) {
       'sorting',
     ],
     ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
-    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave', 'council'],
+    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave', 'council', 'boulevard', 'convention'],
   ]
   for (const [index, group] of groups.entries()) {
     const pool = group.filter((id) => legal.includes(id))

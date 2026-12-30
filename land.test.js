@@ -1,21 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeFootprint, streetCrossings } from './land.js'
-import { rect } from './geometry.js'
+import { makeFootprint, requirements, streetCrossings } from './land.js'
+import { rect, dist } from './geometry.js'
 import { designAirfield, compileAirfield } from './airfield.js'
 import { masterPlan } from './planning.js'
-const lease = (x, z, w, d) => ({ polygon: rect(x, z, w, d) })
+import { union, difference, area } from './shapes.js'
+import { blueprint } from './blueprints.js'
+const lease = (x, z, w, d) => [rect(x, z, w, d)]
 test('acquisitions preserve holes, shared borders and exact road portals', () => {
-  const footprint = makeFootprint([
-    lease(0, 3, 8, 2),
-    lease(0, -3, 8, 2),
-    lease(3, 0, 2, 6),
-    lease(-3, 0, 2, 6),
-  ])
+  const footprint = makeFootprint(
+    union(lease(0, 3, 8, 2), lease(0, -3, 8, 2), lease(3, 0, 2, 6), lease(-3, 0, 2, 6)),
+  )
   assert.equal(footprint.area, 48)
   assert.equal(footprint.covers(rect(0, 0, 7, 7)), false)
   assert.equal(footprint.covers(rect(0, 3, 7, 1.5)), true)
-  assert.equal(footprint.coversEdge([-3, 0], [3, 0]), false)
+  assert.equal(footprint.clip([-3, 0], [3, 0]).length, 2)
+  assert.ok(footprint.intersects(rect(3, 0, 0.5, 0.5)))
+  assert.ok(!footprint.intersects(rect(0, 0, 2, 2)))
   const city = {
     streets: [
       {
@@ -54,7 +55,6 @@ test('unsafe pavement, blocked stands, missing links and late entries fail compi
   bad(
     [],
     (raw) => {
-      raw.land.push({ id: 'island', polygon: rect(18, 0, 3, 3) })
       raw.lanes.push({
         id: 'jump',
         points: [
@@ -71,15 +71,38 @@ test('unsafe pavement, blocked stands, missing links and late entries fail compi
   bad([], (raw) => (raw.runways[0].entries = [[6, 0.65]]), /no usable threshold/)
   bad([], (raw) => (raw.runways[0].exits = [[-6, 0.65]]), /exit too early/)
 })
-test('street entrances end at the same fence segments used to draw airport land', () => {
-  const master = masterPlan({
-    seed: 30,
-    projects: ['remote', 'long', 'cargo', 'north', 'link', 'maintenance', 'south', 'pier'],
-  })
-  const portals = master.tunnels.flatMap((t) => t.portals)
-  assert.ok(portals.length > 5)
-  for (const [[x, z]] of portals) {
-    assert.ok(master.footprint.owns([x, z], 0.00001))
-    assert.ok(!master.footprint.owns([x, z], -0.00001))
+test('roads go around an expansion, or under it with entrances exactly at the fence', () => {
+  let realigned = 0,
+    portals = 0
+  for (const seed of [1, 12, 30, 77]) {
+    const master = masterPlan({
+      seed,
+      projects: ['remote', 'long', 'cargo', 'north', 'link', 'maintenance', 'south', 'pier', 'district', 'ring'],
+    })
+    realigned += master.detours.length
+    for (const { points } of master.detours)
+      assert.ok(points.every((p) => !master.footprint.owns(p, 0.2)), 'detour crosses the fence on ' + seed)
+    for (const [p] of master.tunnels.flatMap((t) => t.portals)) {
+      portals++
+      assert.ok(master.footprint.owns(p, 0.001))
+      assert.ok(!master.footprint.owns(p, -0.001))
+    }
   }
+  assert.ok(realigned > 6)
+  assert.ok(portals > 0)
+})
+test('an untouched starting field closes no road and moves nobody', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const master = masterPlan({ seed })
+    assert.equal(master.detours.length + master.tunnels.length + master.acquired.length, 0, 'seed ' + seed)
+  }
+})
+test('the fence runs in long sides and still covers everything the airport needs', () => {
+  for (const seed of [2, 5, 12, 21, 33])
+    for (const mode of ['starter', 'hub', 'river', 'metropolis']) {
+      const { plan, footprint } = masterPlan({ seed, projects: blueprint(seed, mode) })
+      const jogs = footprint.border.filter(([a, b]) => dist(a, b) < 1).length
+      assert.ok(jogs <= 3, `${jogs} jogs on ${mode} ${seed}`)
+      assert.ok(area(difference(requirements(plan), footprint.region)) < 0.001, `${mode} ${seed}`)
+    }
 })

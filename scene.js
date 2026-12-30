@@ -9,12 +9,29 @@ const renderer = new T.WebGLRenderer({antialias:!lowGraphics,canvas:document.que
 import {airfield,standBy} from './airfield.js'
 import {buildCity,traffic} from './city.js'
 renderer.setPixelRatio(lowGraphics?.75:Math.min(devicePixelRatio,1.5))
-camera.position.set(0,50,15)
-camera.lookAt(0,0,0)
-camera.updateMatrixWorld()
+// Each city is surveyed on its own bearing. Turning the view a few degrees
+// keeps the airport easy to reason about without squaring it to the screen.
+let bearing=0
+function aim(x=0,z=0){
+ const c=Math.cos(bearing),s=Math.sin(bearing)
+ camera.position.set(15*s,50,15*c)
+ camera.lookAt(0,0,0)
+ camera.position.x+=x*c+z*s
+ camera.position.z+=z*c-x*s
+ camera.updateMatrixWorld()
+}
+aim()
 scene.background=new T.Color(0x87bf93)
 const sun=new T.DirectionalLight(0xfff1dc,1.95)
-sun.position.set(-20,36,15)
+sun.position.set(-34,58,30)
+sun.castShadow=!lowGraphics
+sun.shadow.mapSize.set(4096,4096)
+Object.assign(sun.shadow.camera,{left:-62,right:62,top:44,bottom:-44,near:5,far:150})
+sun.shadow.bias=-.0006;sun.shadow.normalBias=.03
+renderer.shadowMap.enabled=!lowGraphics
+renderer.shadowMap.type=T.PCFShadowMap
+// Only buildings and trees cast. They are drawn into the map once per layout.
+renderer.shadowMap.autoUpdate=false
 scene.add(sun,new T.HemisphereLight(0xfffaff,0x93a1c7,1.85))
 const animateTraffic=traffic(scene),animateRamp=rampAnimation(scene)
 let cityKey,disposeCity
@@ -23,7 +40,7 @@ const materials=new Map()
 function mesh(g,geo,c,x,y,z){
  if(!materials.has(c))materials.set(c,c.isMaterial?c:new T.MeshStandardMaterial({color:c,roughness:.83,flatShading:true}))
  const m=new T.Mesh(geo,materials.get(c))
- m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;g.add(m);return m
+ m.position.set(x,y,z);g.add(m);return m
 }
 const box=(g,c,x,y,z,w,h,d,r=0)=>mesh(g,r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),c,x,y,z)
 const ball=(g,c,x,y,z,w,h=w,d=w,n=1)=>mesh(g,new T.IcosahedronGeometry(1,n).scale(w,h,d),c,x,y,z)
@@ -67,7 +84,8 @@ export function screen(x,z,y=0){
 }
 export function ground(x,y){
  point.set(x/innerWidth*2-1,1-y/innerHeight*2,0).unproject(camera)
- return [point.x,point.z-point.y*.3]
+ const drop=point.y*.3
+ return [point.x-drop*Math.sin(bearing),point.z-drop*Math.cos(bearing)]
 }
 import {types,position,maxFlights} from './game.js'
 function airplane(color,cargo=false){
@@ -137,12 +155,8 @@ function resize(){
  if(studio){
  const {left,top,bottom,span,height}=studio()
  w=Math.max(span*innerWidth/(innerWidth-left),height*innerWidth/Math.max(120,innerHeight-top-bottom))
- camera.position.x=-1.6-left*w/(2*innerWidth)
- camera.position.z=14.75+(bottom-top)*w/(2*innerWidth*.958)
- }else{
- camera.position.x=0;camera.position.z=15
- }
- camera.updateMatrixWorld()
+ aim(-1.6-left*w/(2*innerWidth),-.25+(bottom-top)*w/(2*innerWidth*.958))
+ }else aim()
 
  camera.left=-w/2;camera.right=w/2;camera.top=w/ratio/2;camera.bottom=-camera.top
  updateView()
@@ -153,7 +167,7 @@ let previousFrame
 
 export function render(planes,selected,now,label,s={seed:5,deal:''}){
  const plan=airfield(s),key=plan.key
- if(key!==cityKey){disposeCity?.();disposeCity=buildCity(scene,s);cityKey=key}
+ if(key!==cityKey){disposeCity?.();disposeCity=buildCity(scene,s);cityKey=key;renderer.shadowMap.needsUpdate=true;const turn=(((s.seed*0.7548776662)%1)-.5)*.2;if(turn!==bearing){bearing=turn;resize()}}
  animateTraffic(now)
  animateRamp(s,planes,plan,now)
  shadows.forEach(m=>m.visible=false)
@@ -200,7 +214,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  const size=Math.min(1,.52+Math.max(0,pos.y-.4)*.24)*(p.kind===4?1.16:1)
  g.scale.setScalar(size*.69)
  const sh=shadows[p.slot]
- sh.visible=true;sh.position.set(g.position.x+pos.y*.14,.24,g.position.z+pos.y*.09)
+ sh.visible=true;sh.position.set(g.position.x+pos.y*.14,.24,g.position.z-pos.y*.07)
  sh.scale.set(3*size,2.5*size,1)
  if(p.id===selected){
  ring.visible=true;ring.position.copy(g.position);ring.position.y=Math.max(.265,g.position.y-.32);ring.scale.setScalar(size)
@@ -213,7 +227,7 @@ export function render(planes,selected,now,label,s={seed:5,deal:''}){
  renderer.render(scene,camera)
  if(metrics&&now-lastReport>.5){
  lastReport=now
- metrics.textContent=renderer.info.render.calls+' draws · '+renderer.info.render.triangles+' triangles · 320 cars'
+ metrics.textContent=renderer.info.render.calls+' draws · '+renderer.info.render.triangles+' triangles · 460 cars'
  }
 
 }

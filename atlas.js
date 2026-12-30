@@ -1,6 +1,7 @@
 import { cameraVersion, screen } from './scene.js'
 import { airfield, onStrip } from './airfield.js'
 import { masterPlan } from './planning.js'
+import { difference } from './shapes.js'
 import { mix, intersections } from './geometry.js'
 
 export const layers = { field: 'Airfield', land: 'Land use', air: 'Airspace' }
@@ -11,6 +12,8 @@ document.querySelector('#flights').before(overlay)
 let cached
 const coordinate = (point, y = 0) => screen(...point, y).map((x) => Math.round(x * 10) / 10)
 const path = (points, y = 0) => 'M' + points.map((p) => coordinate(p, y).join(',')).join('L')
+const count = (list, name, plural = 's') =>
+  list.length + ' ' + name + (list.length === 1 ? '' : plural)
 const colors = { 1: '#fffad8', 2: '#9df2cc', 3: '#94e3ff' }
 function tag(at, text, kind = '', height = 0, bg = '') {
   const [left, top] = coordinate(at, height)
@@ -68,9 +71,12 @@ function paint(master, layer, previous, live, letters) {
     }
     if (!live)
       for (const b of affected) {
-        if (footprint.owns(city.world((b.x + b.u) / 2, (b.z + b.v) / 2))) continue
-        labels += tag(city.world((b.x + b.u) / 2, (b.z + b.v) / 2), b.use, 'land-label')
+        if (b.area > 9 && !footprint.owns(b.center)) labels += tag(b.center, b.use, 'land-label')
       }
+    for (const { points } of master.detours) {
+      shape(path(points), '#102f49', 6)
+      shape(path(points), '#ffe27a', 3)
+    }
     for (const tunnel of tunnels) {
       const d = path(tunnel.points)
       shape(d, '#102f49', 5)
@@ -104,8 +110,8 @@ function paint(master, layer, previous, live, letters) {
     shape(edge, cyan, 1.8)
   }
   if (previous) {
-    for (const lot of plan.land)
-      if (changed('land', lot)) shape(path(lot.polygon) + 'Z', gold, 2.2, '#ffcc302e', '6 6')
+    for (const ring of difference(footprint.region, previous.footprint.region))
+      shape(path(ring) + 'Z', gold, 2.2, '#ffcc302e', '6 6')
     for (const lane of plan.lanes) if (changed('lanes', lane)) shape(path(lane.points), gold, 3)
     for (const group of ['runways', 'facilities', 'terminals']) {
       for (const b of plan[group]) if (changed(group, b)) shape(path(b.polygon) + 'Z', gold, 3, '#ffcc3040')
@@ -196,9 +202,10 @@ export function legend(master, layer) {
     return (
       item('#71ecd3', 'Residential') +
       item('#bca5ff', 'Industrial') +
-      item('#ffba60', master.affected.length + ' affected blocks') +
+      item('#ffba60', count(master.affected, 'affected block')) +
       item('#ff7d60', master.acquired.length + ' displaced') +
-      item('#82fff3', master.tunnels.length + ' underpasses')
+      item('#ffe27a', count(master.detours, 'realigned road')) +
+      item('#ffbc65', count(master.tunnels, 'underpass', 'es'))
     )
   return (
     item(colors[1], 'Light') +

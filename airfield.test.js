@@ -70,8 +70,9 @@ test('intersecting and parallel runway pairs distinguish direct from transitive 
   const plan = airfield({ seed: 4, projects: ['parallel', 'crosswind'] })
   const [main, aux, cross] = plan.runways
   assert.deepEqual(main.conflicts, [cross.id])
-  assert.deepEqual(aux.conflicts, [cross.id])
-  assert.equal(cross.conflicts.length, 2)
+  // The short strip stops before the southern runway.
+  assert.deepEqual(aux.conflicts, [])
+  assert.deepEqual(cross.conflicts, [main.id])
   assert.equal(taxiRoute(plan, plan.stands[0], aux, 3, 'departure'), null)
 })
 test('invalid construction fails before replacing the active plan', () => {

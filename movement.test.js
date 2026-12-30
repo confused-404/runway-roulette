@@ -114,7 +114,7 @@ test('the airport and city share property, capped heights and specific noise exp
     const before = masterPlan(s)
     const { after, change } = proposal(s, 'north')
     assert.ok(change.parcels.length > 0)
-    assert.ok(change.tunnels >= 1)
+    assert.ok(change.tunnels + change.detours >= 1)
     assert.ok(!before.footprint.owns([-3, -8]))
     assert.ok(after.footprint.owns([-3, -8]))
     assert.ok(after.cap([-11, 0.65]) < 1.2)

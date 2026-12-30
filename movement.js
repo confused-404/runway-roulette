@@ -78,6 +78,7 @@ export function taxiIntent(plan, p, arrival, gate, stroke) {
   const portal = options.slice().sort((a, b) => dist(a, last) - dist(b, last))[0]
   return { gate, portal, stroke }
 }
+export const turnReach = 0.9
 // Cut corners inside the taxiway shoulders. Each clearance keeps this
 // exact centerline for drawing, conflict windows and movement.
 export function roundTurns(line, stop) {
@@ -91,11 +92,11 @@ export function roundTurns(line, stop) {
       out.push(b)
       continue
     }
-    const radius = Math.min(0.42, 0.45 * dist(a, b), 0.45 * dist(b, c))
+    const radius = Math.min(turnReach, 0.45 * dist(a, b), 0.45 * dist(b, c))
     const start = add(b, mul(unit(b, a), radius)),
       end = add(b, mul(unit(b, c), radius))
-    for (let k = 0; k <= 4; k++) {
-      const t = k / 4
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6
       out.push(coordinate(mix(mix(start, b, t), mix(b, end, t), t)))
     }
   }

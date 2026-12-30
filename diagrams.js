@@ -1,4 +1,4 @@
-import { proposal } from './planning.js'
+import { proposal, terminalRoad } from './planning.js'
 import { projects } from './projects.js'
 import { airfield, onStrip } from './airfield.js'
 
@@ -28,7 +28,9 @@ export function diagram(after, before = null) {
     return !old || JSON.stringify(item) !== JSON.stringify(old)
   }
   let art = ''
-  for (const lot of p.land) art += poly(lot.polygon, changed('land', lot) ? '#446154' : '#234854')
+  const extra = before ? before.footprint.region : after.footprint.region
+  for (const { points: bend } of after.detours) art += trace(bend, 0.5, '#6f8a93')
+  art += poly(after.footprint.region[0], before ? '#5a7a55' : '#234854') + poly(extra[0], '#234854')
   for (const lane of p.lanes)
     art += trace(
       lane.points,
@@ -51,6 +53,22 @@ export function diagram(after, before = null) {
     for (const b of p[k]) art += poly(b.polygon, changed(k, b) ? gold : '#e4f0eb')
   for (const l of p.links) art += trace(l.points, 0.29, changed('links', l) ? gold : teal, '.46 .29')
   for (const g of p.stands) art += dot(g.at, 0.3 + 0.11 * g.size, changed('stands', g) ? gold : teal)
+  // City deals happen beyond the fence, so draw the part that changes.
+  const civic = []
+  if (p.projects.includes('boulevard')) {
+    const road = after.streets.find((a) => a.id === terminalRoad(after.city)).path.filter((q) => Math.abs(q[0]) < 13)
+    const fresh = base && !base.projects.includes('boulevard')
+    art += trace(road, 1.42, fresh ? gold : '#6f8a93') + trace(road, 0.14, '#234854')
+    civic.push(...road)
+  }
+  const hall = after.city.blocks.find((b) => b.use === 'convention')
+  if (hall) {
+    const fresh = base && !base.projects.includes('convention')
+    art += poly(hall.boundary, fresh ? '#5a7a55' : '#35566a')
+    for (const { plot } of after.buildings)
+      if (plot.blockId === hall.id) art += poly(plot.polygon, fresh ? gold : '#e4f0eb')
+    civic.push(...hall.boundary)
+  }
   if (after.obstacle) {
     const [x, z] = after.obstacle.at
     art +=
@@ -74,7 +92,7 @@ export function diagram(after, before = null) {
   if (p.projects.includes('council'))
     for (const plot of after.exposedHomes) art += dot(plot.at, 0.39, '#ff9676')
   for (const home of after.homes) art += dot(home, 0.42, '#ff9b86')
-  const area = [...p.land.flatMap((l) => l.polygon), ...after.homes]
+  const area = [...civic, ...after.footprint.region[0], ...after.homes]
   if (after.obstacle) area.push(after.obstacle.at)
   const xs = area.map((a) => a[0]),
     zs = area.map((a) => a[1])
@@ -96,6 +114,7 @@ export function describeChange(change) {
     [change.homes, 'home'],
     [change.exposedHomes, 'new overflight'],
     [change.reduced, 'roof limit'],
+    [change.detours, 'road'],
     [change.tunnels, 'underpass'],
   ]) {
     const n = Array.isArray(items) ? items.length : items
@@ -105,7 +124,7 @@ export function describeChange(change) {
           ' ' +
           noun +
           (n === 1 ? '' : noun === 'underpass' ? 'es' : 's') +
-          (noun === 'home' ? ' displaced' : ''),
+          (noun === 'home' ? ' displaced' : noun === 'road' ? ' realigned' : ''),
       )
   }
   return parts.join(' · ')
@@ -153,6 +172,7 @@ export function recap(state) {
       ['Noise fines', stats.fines],
       ['Reports', stats.reports ?? 0],
       ['Quiet bonuses', stats.quiet ?? 0],
+      ...(stats.rush ? [['Rush launches', stats.rush]] : []),
     ]
       .map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>')
       .join('') +

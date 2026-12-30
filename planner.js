@@ -61,6 +61,7 @@ function impact(change) {
   const a = []
   if (change.area) a.push('+' + change.area + ' land units')
   if (change.parcels.length) a.push(markers(change.parcels.length, 'block') + ' affected')
+  if (change.detours) a.push(markers(change.detours, 'main road') + ' realigned')
   if (change.tunnels) a.push('+' + markers(change.tunnels, 'underpass', 'underpasses'))
   if (change.acquired.length)
     a.push(

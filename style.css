@@ -138,3 +138,4 @@ dialog:has(#ok){font-size:clamp(14px,1vw,17px);width:32em}
 .tag.urgent div,.tag.urgent div:after{background:#962e26;border-color:#ffb284}
 .tag.urgent small{color:#fff9bf}
 .tag.urgent.selected div,.tag.urgent.selected div:after{border-color:#ffdb4e}
+#queue.rush{color:#ffcf5a}

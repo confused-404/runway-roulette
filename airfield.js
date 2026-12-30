@@ -8,10 +8,12 @@ import {
   overSegment,
   segmentDistance,
   pointDistance,
+  mix,
   finite,
   coordinate,
 } from './geometry.js'
-import { makeFootprint } from './land.js'
+import { random } from './curves.js'
+import { reach } from './zoning.js'
 import { compileTaxiways, route } from './taxi.js'
 import { history, validateProjects } from './projects.js'
 
@@ -33,7 +35,6 @@ export function designAirfield(seed, ids = []) {
   const layout = {
     seed,
     projects,
-    land: [],
     terminals: [],
     stands: [],
     links: [],
@@ -41,16 +42,6 @@ export function designAirfield(seed, ids = []) {
     lanes: [],
     runways: [],
   }
-  const land = (id, x0, z0, x1, z1) =>
-    layout.land.push({
-      id,
-      polygon: [
-        [x0, z0],
-        [x1, z0],
-        [x1, z1],
-        [x0, z1],
-      ],
-    })
   function building(id, kind, x, z, w, d) {
     const b = { id, kind, at: [x, z], w, d, polygon: rect(x, z, w, d) }
     const terminal = ['passenger', 'cargo', 'satellite', 'remote'].includes(kind)
@@ -74,12 +65,18 @@ export function designAirfield(seed, ids = []) {
     outer = has('stretch') ? 8.7 : 6
   const southZ = 5.15,
     short = -4 - (seed % 4) * 0.7
-  land('field', -9.95, -5.9, 9.95, 5.92)
+  // No two regional fields were laid out by the same surveyor.
+  const r = random(seed + 77)
+  const nudge = (a, b) => Math.round((a + (b - a) * r()) * 100) / 100
+  const gateA = -5 + nudge(-0.45, 0.35),
+    gateC = 3 + nudge(-0.15, 0.4),
+    end = 8 + nudge(0, 0.7)
+  const wing = nudge(-0.35, 0.3)
   building('tower', 'tower', -7.45, -4.52, 1.05, 1.04)
-  building('T1', 'passenger', has('east') ? 0.82 : -1, -5.07, has('east') ? 15.05 : 11.4, 1.08)
-  stand('A', 'T1', [-5, -3.6], 3, [-5, apron])
+  building('T1', 'passenger', has('east') ? 0.82 : -1 + wing / 2, -5.07, has('east') ? 15.05 : 11.4 + wing, 1.08)
+  stand('A', 'T1', [gateA, -3.6], 3, [gateA, apron])
   stand('B', 'T1', [-1, -3.6], 2, [-1, apron])
-  stand('C', 'T1', [3, -3.6], has('wide') ? 3 : 2, [3, apron])
+  stand('C', 'T1', [gateC, -3.6], has('wide') ? 3 : 2, [gateC, apron])
   if (has('east')) stand('E', 'T1', [6.9, -3.6], 3, [6.9, apron])
 
   const district = has('district') ? districtSite(seed) : null
@@ -92,7 +89,7 @@ export function designAirfield(seed, ids = []) {
         : has('north') || district?.sign === -1
           ? -9.18
           : -8.45
-  const right = has('cargo') ? 12.65 : has('link') || (has('ring') && district.sign === -1) ? 9.43 : 8.5
+  const right = has('cargo') ? 12.65 : has('link') || (has('ring') && district.sign === -1) ? 9.43 : end + 0.5
   if (has('repave')) {
     lane('alpha', [
       [left, apron],
@@ -143,24 +140,21 @@ export function designAirfield(seed, ids = []) {
     entries.push([-2, mainZ])
   }
   if (has('long')) {
-    land('west-runway', -17.3, -2.35, -9.65, 2.35)
     lane('west-extension', [
       [-16, apron],
       [-16, mainZ],
     ])
     entries.unshift([-16, mainZ])
   }
-  strip(mainId, has('parallel') ? '09L' : '09', [west, mainZ], [8, mainZ], 2.05, 3, entries, [[touch, mainZ]])
+  strip(mainId, has('parallel') ? '09L' : '09', [west, mainZ], [end, mainZ], 2.05, 3, entries, [[touch, mainZ]])
 
   // Land across an arterial is continuous at apron level. A city tunnel
   // preserves the existing street below it, including routes to the bridges.
   if (has('cargo')) {
-    land('cargo', 9.65, -5.92, 14.4, -0.92)
     building('F1', 'cargo', 12.15, -5.1, 3.85, 1.02)
     stand('D', 'F1', [12.65, -3.6], 3, [12.65, apron], 'cargo')
   }
   if (has('north')) {
-    land('north', -9.88, -9.98, has('link') ? 9.9 : 4.85, -5.55)
     building('T2', 'satellite', -1.8, -9.23, 9.45, 1.08)
     lane('north-neck', [
       [-9.18, apron],
@@ -194,9 +188,15 @@ export function designAirfield(seed, ids = []) {
     has('crosswind') ||
     has('bypass')
   const southApron = 2.92
+  // The short strip ends between the two main runways, so it only ever crosses
+  // one of them. Its flights turn off directly onto Bravo.
+  const crossA = [8.14, -4.95],
+    crossB = [5.016, 3.3]
+  const crossExit = coordinate(mix(crossA, crossB, (southApron - crossA[1]) / (crossB[1] - crossA[1])))
   if (southern) {
     lane('bravo', [
       [-8.75, southApron],
+      ...(has('crosswind') ? [crossExit] : []),
       [8.8, southApron],
     ])
     lane('west-cross', [
@@ -210,7 +210,6 @@ export function designAirfield(seed, ids = []) {
       ])
   }
   if (has('sorting')) {
-    land('freight-yard', 9.64, 1.39, 14.4, 5.92)
     building('F2', 'cargo', 12.16, 5.08, 3.82, 1.04)
     lane('freight-spur', [
       [8.8, southApron],
@@ -220,13 +219,12 @@ export function designAirfield(seed, ids = []) {
     stand('D2', 'F2', [12.65, 3.7], 3, [12.65, 2.18], 'cargo')
   }
   if (has('south')) {
-    const end = has('pier') ? 6.3 : 1.55
-    land('south', -7.96, 5.58, end, 9.97)
-    building('T3', 'passenger', (end - 7.7) / 2, 9.25, end + 7.1, 1.06)
+    const tip = has('pier') ? 6.3 : 1.55
+    building('T3', 'passenger', (tip - 7.7) / 2, 9.25, tip + 7.1, 1.06)
     lane('charlie', [
       [-7.34, southApron],
       [-7.34, 6.76],
-      [end - 0.46, 6.76],
+      [tip - 0.46, 6.76],
     ])
     stand('S1', 'T3', [-4.66, 7.97], 2, [-4.66, 6.76])
     stand('S2', 'T3', [-0.72, 7.97], 1, [-0.72, 6.76])
@@ -244,7 +242,6 @@ export function designAirfield(seed, ids = []) {
       })
   }
   if (has('parallel')) {
-    land('parallel', -outer - 1.01, 4.25, outer + 1.01, 6.38)
     const size = has('stretch') ? 3 : 2
     lane(
       'parallel-in',
@@ -274,15 +271,12 @@ export function designAirfield(seed, ids = []) {
     )
   }
   if (has('crosswind')) {
-    const a = [8.14, -4.95],
-      b = [4.3, 5.18]
-    const turn = coordinate(add(a, mul(unit(a, b), 8.15)))
+    const a = crossA,
+      b = crossB
     lane('crosswind-in', [[5.43, apron], [5.43, -4.95], a], { size: 1 })
-    lane('crosswind-out', [turn, [3.24, southApron]], { size: 1 })
-    strip('20', '20', a, b, 1.25, 1, [a], [turn])
+    strip('20', '20', a, b, 1.25, 1, [a], [crossExit])
   }
   if (has('deice') || has('remote')) {
-    land('west-apron', has('remote') ? -18 : -14.3, -5.8, -9.68, -0.92)
     if (has('deice')) {
       // Separate in/out lanes make a pass-through service bay.
       building('I1', 'deice', -12, -3.7, 2.31, 1.75)
@@ -312,7 +306,6 @@ export function designAirfield(seed, ids = []) {
     }
   }
   if (has('maintenance')) {
-    land('hangar', -14.12, 2.02, -9.6, 5.78)
     building('M1', 'hangar', -12.05, 4.53, 3.35, 2.01)
     lane(
       'workshop',
@@ -334,11 +327,11 @@ export function designAirfield(seed, ids = []) {
     // clearances keep the original geometry, and the wake follows the strip.
     const [main] = layout.runways
     lane('east-entry', [
-      [8.5, apron],
-      [8, mainZ],
+      [end + 0.5, apron],
+      [end, mainZ],
     ])
     const newEntries = [
-      [8, mainZ],
+      [end, mainZ],
       [touch, mainZ],
     ]
     if (has('express')) {
@@ -377,7 +370,7 @@ export function designAirfield(seed, ids = []) {
       reverse(cross, '02', [cross.b], [cross.a])
     }
   }
-  if (district) addDistrict(district, { layout, has, building, stand, land, lane })
+  if (district) addDistrict(district, { layout, has, building, stand, lane })
   return layout
 }
 
@@ -425,8 +418,13 @@ export function compileAirfield(raw) {
   const check = (id, test, problem) => {
     if (!test) throw Error(id + ': ' + problem)
   }
-  const footprint = makeFootprint(raw.land)
-  const plan = { ...raw, footprint }
+  const plan = { ...raw }
+  // Stay on land the city keeps free of rivers and motorways. The property
+  // boundary itself is negotiated later, against the blocks next door.
+  const fits = (polygon) =>
+    polygon.every(
+      ([x, z]) => finite([x, z]) && x >= reach.x0 && x <= reach.x1 && z >= reach.z0 && z <= reach.z1,
+    )
   check(
     'airfield',
     plan.runways.length && plan.terminals.length && plan.stands.length,
@@ -438,12 +436,10 @@ export function compileAirfield(raw) {
     ...raw.terminals,
     ...raw.facilities,
     ...raw.links,
-    ...raw.land,
   ]) {
     check(item.id, item.id && !ids.has(item.id), 'missing or duplicate airport ID')
     ids.add(item.id)
   }
-  const contains = footprint.owns
   plan.runways = raw.runways.map((r) => {
     check(
       r.id,
@@ -471,7 +467,7 @@ export function compileAirfield(raw) {
       r.exits.some((p) => dist(p, r.a) >= minRoll[r.size] - 0.001),
       'exit too early for rated class',
     )
-    check(r.id, footprint.covers(polygon), 'runway outside airport land')
+    check(r.id, fits(polygon), 'runway outside airport land')
     return { ...r, axis, length, polygon, conflicts: [] }
   })
   for (const r of plan.runways) {
@@ -483,12 +479,12 @@ export function compileAirfield(raw) {
   plan.graph = compileTaxiways(raw.lanes, plan.runways)
   for (const edge of plan.graph.edges) {
     const width = [0, 0.62, 0.78, 0.92][edge.size]
-    check(edge.lane, footprint.covers(corridor(edge.a, edge.b, width)), 'taxiway outside airport land')
+    check(edge.lane, fits(corridor(edge.a, edge.b, width)), 'taxiway outside airport land')
   }
   const buildings = [...plan.terminals, ...plan.facilities]
   for (const [i, b] of buildings.entries()) {
     check(b.id, finite(b.at) && b.w > 0 && b.d > 0 && inside(b.at, b.polygon), 'invalid building')
-    check(b.id, footprint.covers(b.polygon), 'building outside airport land')
+    check(b.id, fits(b.polygon), 'building outside airport land')
     for (const other of buildings.slice(i + 1))
       check(b.id, !overlap(b.polygon, other.polygon), 'building intersects ' + other.id)
     for (const r of plan.runways) check(b.id, !overlap(b.polygon, r.polygon), 'building intersects ' + r.id)
@@ -523,7 +519,7 @@ export function compileAirfield(raw) {
       'link misses terminal',
     )
     for (let i = 1; i < link.points.length; i++)
-      check(link.id, footprint.coversEdge(link.points[i - 1], link.points[i]), 'passenger link outside land')
+      check(link.id, fits([link.points[i - 1], link.points[i]]), 'passenger link outside land')
   }
   for (const [i, g] of plan.stands.entries()) {
     check(
@@ -531,9 +527,9 @@ export function compileAirfield(raw) {
       plan.terminals.some((b) => b.id === g.terminal),
       'missing terminal',
     )
-    check(g.id, [1, 2, 3].includes(g.size) && finite(g.at) && contains(g.at), 'invalid stand')
+    check(g.id, [1, 2, 3].includes(g.size) && finite(g.at), 'invalid stand')
     const clearance = [0, 0.46, 0.55, 0.63][g.size]
-    check(g.id, footprint.covers(rect(...g.at, clearance * 2, clearance * 2)), 'stand outside airport')
+    check(g.id, fits(rect(...g.at, clearance * 2, clearance * 2)), 'stand outside airport')
     for (const other of plan.stands.slice(i + 1)) check(g.id, dist(g.at, other.at) > 1.35, 'stands overlap')
     for (const b of buildings) check(g.id, !overSegment(b.polygon, g.at, g.at, clearance), 'stand on ' + b.id)
     for (const r of plan.runways)

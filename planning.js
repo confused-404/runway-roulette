@@ -1,9 +1,9 @@
 import { parcel } from './lots.js'
 import { planCity } from './zoning.js'
-import { streetCrossings } from './land.js'
+import { acquire, reroute } from './land.js'
 import { airfield } from './airfield.js'
 import { available, history } from './projects.js'
-import { add, sub, mul, normal, dot, inside, overlap, overSegment } from './geometry.js'
+import { add, sub, mul, normal, dot, inside, overlap } from './geometry.js'
 
 // The runway leads the height and noise analysis. Values are stylized game
 // units. Arrival/departure protections expand with distance from the strip.
@@ -44,29 +44,31 @@ export function heightCap(zone, at, margin = 0) {
   return 0.52 + Math.max(0, along - margin) * (zone.outbound ? 0.21 : 0.162)
 }
 
+// The main terminal faces north, so its passengers arrive on that side.
+export const terminalRoad = (city) => (city.side < 0 ? 'post' : 'field')
+
 export function coordinateCity(plan, city) {
-  const footprint = plan.footprint
+  const footprint = acquire(plan, city)
   const zones = plan.runways.flatMap(envelopes)
-  const tunnels = streetCrossings(city, footprint)
+  const { streets, nodes, vacated, detours, tunnels, works } = reroute(city, footprint, {
+    wide: plan.projects.includes('boulevard') ? terminalRoad(city) : '',
+  })
   const plots = [],
     acquired = [],
     heightLimited = [],
     exposedHomes = [],
     buildings = []
   for (const zone of zones) zone.neighbors = []
-  const protectedBlocks = [],
-    affected = [],
+  const affected = [],
     sensitive = [],
     heightRisks = []
   for (const block of city.blocks) {
-    if (footprint.intersects(block.boundary)) affected.push(block)
-    const hits = zones.filter((zone) => overlap(zone.polygon, block.boundary))
-    if (hits.length) protectedBlocks.push(block)
+    if (block.id !== 'airfield' && footprint.intersects(block.boundary)) affected.push(block)
     let exposed = false,
       limited = false
     for (const plot of parcel(city, block).lots) {
       plots.push(plot)
-      if (footprint.intersects(plot.polygon)) {
+      if (footprint.intersects(plot.polygon) || works?.intersects(plot.polygon)) {
         acquired.push(plot)
         continue
       }
@@ -103,24 +105,6 @@ export function coordinateCity(plan, city) {
   const arrivalNoise = exposed.filter((z) => !z.outbound).map((z) => z.runway)
   const departureNoise = exposed.filter((z) => z.outbound).map((z) => z.runway)
   const noiseRunways = [...new Set([...arrivalNoise, ...departureNoise])]
-  // Test for candidate land beyond supply, not just the currently occupied buildings.
-  const river = city.line(20, -32, 20, 32)
-  for (const lot of plan.land) {
-    const [left, top] = lot.polygon[0],
-      [right, bottom] = lot.polygon[2]
-    for (let i = 1; i < river.length; i++) {
-      const a = river[i - 1],
-        b = river[i]
-      if (
-        Math.min(a[0], b[0]) > right + 1.95 ||
-        Math.max(a[0], b[0]) < left - 1.95 ||
-        a[1] > bottom + 1.95 ||
-        b[1] < top - 1.95
-      )
-        continue
-      if (overSegment(lot.polygon, a, b, 1.95)) throw Error('Airport footprint encroaches on river')
-    }
-  }
   return {
     city,
     plan,
@@ -133,7 +117,11 @@ export function coordinateCity(plan, city) {
     exposedHomes,
     buildings,
     tunnels,
-    protectedBlocks,
+    detours,
+    streets,
+    nodes,
+    vacated,
+    works,
     sensitive,
     heightRisks,
     homes,
@@ -175,6 +163,7 @@ export function difference(before, after) {
     sensitive: fresh(after.sensitive, before.sensitive),
     limits: fresh(after.heightRisks, before.heightRisks),
     districts: [...new Set(parcels.map((p) => p.use))],
+    detours: fresh(after.detours, before.detours).length,
     tunnels: Math.max(0, after.tunnels.length - before.tunnels.length),
   }
 }

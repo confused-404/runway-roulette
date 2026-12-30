@@ -10,6 +10,7 @@ import {openWorkshop,workshopFrame,clearAddress} from './planner.js'
 import {drawAtlas,legend,layers} from './atlas.js'
 import {communityLabel,communityImpact} from './community.js'
 import {masterPlan} from './planning.js'
+import {rush} from './civic.js'
 import {voteCard,recap} from './diagrams.js'
 import {dist,coordinate} from './geometry.js'
 const icons={Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff}
@@ -155,10 +156,12 @@ function updateMap(s,p,active){
  choices.innerHTML='<label>Runway <kbd>R</kbd><small id="queue"></small></label>'+plan.runways.map(r=>'<button data-rwy="'+r.id+'">'+r.label+'<small>'+classes[r.size]+'</small></button>').join('')
  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>send('runway',selected,b.dataset.rwy))
  }
- choices.hidden=(plan.runways.length<2&&plan.runways[0].label==='09')||!p
+ choices.hidden=(plan.runways.length<2&&plan.runways[0].label==='09'&&!rush(s))||!p
  if(!choices.hidden){
   const next=incoming(s)
-  $('queue').textContent=s.next>s.time?'Shift ending':(demand(s).blocked||typeFor(next)+' · '+Math.ceil(s.next)+'s')
+  const event=rush(s)
+  $('queue').classList.toggle('rush',!!event)
+  $('queue').textContent=event?(event.state==='on'?'Convention rush · ':'Rush in ')+event.seconds+'s':s.next>s.time?'Shift ending':(demand(s).blocked||typeFor(next)+' · '+Math.ceil(s.next)+'s')
   $('queue').title='Next arrival · '+next.id
  }
  for(const el of choices.querySelectorAll('button')){
