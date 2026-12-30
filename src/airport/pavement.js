@@ -1,7 +1,7 @@
 import { add, mul, unit, dot, dist, corridor, pointDistance } from '../geometry/geometry.js'
 import { bezier } from '../geometry/curves.js'
 import { union, difference, closing, offset, stroke, pieces, signedArea } from '../geometry/shapes.js'
-import { turnReach } from '../game/movement.js'
+import { turnReach } from './taxi.js'
 
 export const laneWidth = [0, 0.62, 0.78, 0.92]
 // Every taxiway, apron throat and runway becomes one continuous surface.

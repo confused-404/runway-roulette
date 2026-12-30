@@ -161,3 +161,4 @@ export function route(
   }
   return { points, edges, cost, distance, crossings: [...new Set(edges.flatMap((e) => e.crosses))] }
 }
+export const turnReach = 0.9

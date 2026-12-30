@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {curve,simplify,approach,fresh,tick,command,startNextShift,gates,district} from '../src/game/game.js'
+import { fresh, tick, command, startNextShift, gates } from '../src/game/game.js'
+import { curve, simplify, approach, district } from '../src/game/flight.js'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import WebSocket from 'ws'

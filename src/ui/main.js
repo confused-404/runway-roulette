@@ -3,7 +3,22 @@ import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,Star,Timer,Heart,CircleHelp,Pause,UsersRound,Plus,Plane,PlaneLanding,RotateCw,CornerUpRight,Volume2,VolumeX,Fuel,PlaneTakeoff} from 'lucide'
 import {render,ground,screen,cameraVersion} from '../render/scene.js'
-import {types,busy,services,typeFor,jobFor,incoming,demand,fix,detour,curve,simplify,ballot,closedApproach,maxShifts,airborne,sideFor,approachName,canWaveOff,towerConflict} from '../game/game.js'
+import {
+  types,
+  busy,
+  
+  typeFor,
+  jobFor,
+  incoming,
+  demand,
+  ballot,
+  closedApproach,
+  maxShifts,
+  airborne,
+  canWaveOff,
+  towerConflict,
+} from '../game/game.js'
+import { fix, detour, curve, simplify, sideFor, approachName } from '../game/flight.js'
 import {airfield,stripBy,classes,aircraftSize,portalsFor} from '../airport/airfield.js'
 import {compatibleRunways,chosenRunway,dispatchPlan,taxiIntent,runwayWindow,gateReason,treating,freeStands} from '../game/movement.js'
 import {openWorkshop,workshopFrame,clearAddress} from './planner.js'

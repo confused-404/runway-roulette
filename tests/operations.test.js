@@ -1,15 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  fresh,
-  command,
-  tick,
-  position,
-  approach,
-  closedApproach,
-  startNextShift,
-  approachName,
-} from '../src/game/game.js'
+import { fresh, command, tick, closedApproach, startNextShift } from '../src/game/game.js'
+import { position, approach, approachName } from '../src/game/flight.js'
 import { airfield, taxiRoute } from '../src/airport/airfield.js'
 import { masterPlan } from '../src/airport/planning.js'
 import { dispatchPlan } from '../src/game/movement.js'

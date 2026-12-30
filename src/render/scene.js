@@ -7,7 +7,8 @@ const scene = new T.Scene(), camera = new T.OrthographicCamera(-18,18,10,-10,.1,
 const lowGraphics = new URLSearchParams(location.search).get('graphics') === 'low'
 const renderer = new T.WebGLRenderer({antialias:!lowGraphics,canvas:document.querySelector('#world')})
 import {airfield,standBy} from '../airport/airfield.js'
-import {buildCity,traffic} from './city-model.js'
+import { buildCity } from './city-model.js'
+import { traffic } from './traffic.js'
 renderer.setPixelRatio(lowGraphics?.75:Math.min(devicePixelRatio,1.5))
 // Each city is surveyed on its own bearing. Turning the view a few degrees
 // keeps the airport easy to reason about without squaring it to the screen.
@@ -87,7 +88,8 @@ export function ground(x,y){
  const drop=point.y*.3
  return [point.x-drop*Math.sin(bearing),point.z-drop*Math.cos(bearing)]
 }
-import {types,position,maxFlights} from '../game/game.js'
+import { types } from '../game/game.js'
+import { position, maxFlights } from '../game/flight.js'
 function airplane(color,cargo=false){
  const g=new T.Group()
  ball(g,white,0,0,0,1.39,.46,.45,2)

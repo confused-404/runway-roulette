@@ -1,6 +1,7 @@
 import { parcel } from '../city/lots.js'
 import { planCity } from '../city/zoning.js'
-import { acquire, reroute } from '../city/land.js'
+import { acquire } from '../city/land.js'
+import { reroute } from '../city/relocation.js'
 import { airfield } from './airfield.js'
 import { available, history } from './projects.js'
 import { add, sub, mul, normal, dot, inside, overlap } from '../geometry/geometry.js'

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compileTaxiways, route } from '../src/airport/taxi.js'
-import { airfield, compileAirfield, designAirfield, taxiRoute } from '../src/airport/airfield.js'
+import { airfield, compileAirfield, taxiRoute } from '../src/airport/airfield.js'
+import { designAirfield } from '../src/airport/layout.js'
 import { projectIds, available } from '../src/airport/projects.js'
 
 test('lane topology splits T and X crossings, respects class, one-way, level and closures', () => {

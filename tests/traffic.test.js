@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, tick, demand, incoming, position, maxFlights } from '../src/game/game.js'
+import { fresh, tick, demand, incoming } from '../src/game/game.js'
+import { position, maxFlights } from '../src/game/flight.js'
 import { blueprint } from '../src/airport/blueprints.js'
 import { exercise } from '../src/game/simulation.js'
 test('capacity responds to distinct runway resources and never drops a flight as people leave', () => {

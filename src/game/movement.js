@@ -1,13 +1,14 @@
+import { turnReach } from '../airport/taxi.js'
 import {
   airfield,
   aircraftSize,
   standBy,
   stripBy,
-  mainId,
   taxiRoute,
   runwayFits,
   portalsFor,
 } from '../airport/airfield.js'
+import { mainId } from '../airport/ids.js'
 import {
   dist,
   segmentDistance,
@@ -78,7 +79,6 @@ export function taxiIntent(plan, p, arrival, gate, stroke) {
   const portal = options.slice().sort((a, b) => dist(a, last) - dist(b, last))[0]
   return { gate, portal, stroke }
 }
-export const turnReach = 0.9
 // Cut corners inside the taxiway shoulders. Each clearance keeps this
 // exact centerline for drawing, conflict windows and movement.
 export function roundTurns(line, stop) {

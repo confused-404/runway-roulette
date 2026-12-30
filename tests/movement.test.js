@@ -1,11 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, tick, command, position, approach, startNextShift } from '../src/game/game.js'
-import { airfield, aircraftSize, standBy } from '../src/airport/airfield.js'
+import { fresh, tick, command, startNextShift } from '../src/game/game.js'
+import { position, approach } from '../src/game/flight.js'
+import { airfield,   } from '../src/airport/airfield.js'
 import { masterPlan, proposal } from '../src/airport/planning.js'
-import { freeStands, dispatchPlan, treating } from '../src/game/movement.js'
-import { dist } from '../src/geometry/geometry.js'
-import { projectIds, available } from '../src/airport/projects.js'
+import { freeStands,  treating } from '../src/game/movement.js'
 
 const run = (s, t) => {
   for (let i = 0; i < Math.round(t * 10); i++) tick(s, 0.1)
