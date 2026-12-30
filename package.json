@@ -7,7 +7,9 @@
     "dev": "node server.js",
     "build": "vite build",
     "start": "node server.js production",
-    "e2e": "node check.mjs"
+    "e2e": "node check.mjs",
+    "e2e:airports": "node workshop.mjs && node routes.mjs && node ground.mjs && node skyline.mjs && node gateway.mjs && node ramp.mjs && node districts.mjs && node reconnect.mjs",
+    "capacity": "node capacity.mjs"
   },
   "keywords": [],
   "author": "",

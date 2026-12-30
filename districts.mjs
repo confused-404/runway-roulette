@@ -17,7 +17,7 @@ try{
  ws.send(JSON.stringify({id:1,code:'METRO1'}))
  send(21)
  })
- await page.goto('http://localhost:5182/?stats#METRO1')
+ await page.goto((process.env.URL||'http://localhost:5173')+'/?stats#METRO1')
  await page.waitForSelector('.tag')
  for(const [seed,deal] of [[21,''],[14,''],[32,'cargo'],[21,'casino']]){
  send(seed,deal)

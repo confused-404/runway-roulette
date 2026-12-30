@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-const base = process.env.URL || 'http://localhost:5182'
+const base = process.env.URL || 'http://localhost:5173'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const errors = []
 try {

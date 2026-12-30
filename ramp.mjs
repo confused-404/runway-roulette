@@ -40,7 +40,7 @@ game.planes = [
   parked(4, 'E', 1),
 ]
 game.phase = 'live'
-const url = process.env.URL || 'http://localhost:5182'
+const url = process.env.URL || 'http://localhost:5173'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const errors = []
 try {
