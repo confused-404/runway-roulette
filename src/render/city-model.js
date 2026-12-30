@@ -9,7 +9,7 @@ import { offset } from '../geometry/shapes.js'
 import { dist } from '../geometry/geometry.js'
 import { roadworks } from '../city/roads.js'
 import { cube, crown, gable, ground, instances } from './shapes-3d.js'
-import {  configureTraffic } from './traffic.js'
+import { configureTraffic } from './traffic.js'
 import { drawBuilding, forecourt } from './buildings.js'
 
 const landColors = {
@@ -46,10 +46,21 @@ export function buildCity(scene, s) {
   const taken = (p, margin = 0) => footprint.owns(p, margin) || works?.owns(p, margin)
   const box = (...a) => boxes.push(a)
   const tree = (x, z, h, c, inRoad = false) => {
-    if ((inRoad ? footprint.owns([x, z]) : taken([x, z], 0.3)) || master.cap([x, z], h * 0.5) < 1.45 * h) return
+    if ((inRoad ? footprint.owns([x, z]) : taken([x, z], 0.3)) || master.cap([x, z], h * 0.5) < 1.45 * h)
+      return
     box(x, 0.12, z, 0.09, 0.34, 0.09, 0x7d5a40)
     trees.push([x, h * 0.72, z, h * 0.95, h * 1.15, h * 0.95, c, x * 7])
-    if (h > 0.55) trees.push([x + h * 0.3, h * 0.5, z + h * 0.16, h * 0.62, h * 0.7, h * 0.62, mixColor(c, 0x1d5a45, 0.22), z * 5])
+    if (h > 0.55)
+      trees.push([
+        x + h * 0.3,
+        h * 0.5,
+        z + h * 0.16,
+        h * 0.62,
+        h * 0.7,
+        h * 0.62,
+        mixColor(c, 0x1d5a45, 0.22),
+        z * 5,
+      ])
   }
 
   // Ground, then water with shelving banks.
@@ -66,7 +77,13 @@ export function buildCity(scene, s) {
         k = side * (2.5 + r() * 0.45)
       const p = [city.river[i][0] - dz * k, city.river[i][1] + dx * k]
       if (master.streets.some((a) => a.kind !== 'street' && a.path.some((q) => dist(p, q) < 1.1))) continue
-      if (dist(p, city.highway.reduce((a, b) => (dist(a, p) < dist(b, p) ? a : b))) < 1.8) continue
+      if (
+        dist(
+          p,
+          city.highway.reduce((a, b) => (dist(a, p) < dist(b, p) ? a : b)),
+        ) < 1.8
+      )
+        continue
       tree(...p, 0.35 + r() * 0.35, [0x3f9560, 0x5ba55c, 0x2f8a63][Math.floor(r() * 3)])
     }
 
@@ -113,7 +130,15 @@ export function buildCity(scene, s) {
     if (dist(node.at, city.core) < 5) {
       box(x, 0.02, z, 0.5, 0.1, 0.5, 0xd9d2bd)
       box(x, 0.3, z, 0.14, 0.55, 0.14, 0xf0ead8)
-    } else for (let k = 0; k < 3; k++) tree(x + 0.26 * Math.cos(k * 2.1 + x), z + 0.26 * Math.sin(k * 2.1 + x), 0.34 + 0.07 * k, k % 2 ? 0x4f9d5b : 0x3f8f5e, true)
+    } else
+      for (let k = 0; k < 3; k++)
+        tree(
+          x + 0.26 * Math.cos(k * 2.1 + x),
+          z + 0.26 * Math.sin(k * 2.1 + x),
+          0.34 + 0.07 * k,
+          k % 2 ? 0x4f9d5b : 0x3f8f5e,
+          true,
+        )
   }
   // Rails appear wherever a road is over water.
   for (const { path, width } of master.streets.filter((a) => a.kind === 'avenue')) {

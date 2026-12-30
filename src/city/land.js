@@ -72,7 +72,13 @@ export function acquire(plan, city) {
   const r = random(city.seed + 404)
   // Odd corners inherited from the farms that sold the original field.
   const old = []
-  for (const [x, z] of [[-9.6, -4.4], [9.4, -4.6], [9.6, 4.1], [-9.4, 4.2], [0.5, 4.7]]) {
+  for (const [x, z] of [
+    [-9.6, -4.4],
+    [9.4, -4.6],
+    [9.6, 4.1],
+    [-9.4, 4.2],
+    [0.5, 4.7],
+  ]) {
     if (r() < 0.24) continue
     const w = 1.9 + r() * 2.2,
       d = 1.5 + r() * 1.4
@@ -85,8 +91,7 @@ export function acquire(plan, city) {
   }
   const start = intersect(union(...old.map((p) => [p])), offset([field.boundary, ...field.holes], -0.45))
   // Fences run straight between corners. Shave off slivers and spikes.
-  const settle = (region, notch, spike) =>
-    union(clean(opening(closing(region, notch), spike), 0.24), need)
+  const settle = (region, notch, spike) => union(clean(opening(closing(region, notch), spike), 0.24), need)
   let estate = settle(union(need, start), 3.4, 1.2)
   const extra = []
   for (const block of city.blocks) {
@@ -101,6 +106,8 @@ export function acquire(plan, city) {
   estate = difference(settle(union(estate, ...extra), 1, 0.6), city.keep)
   const main = pieces(estate).find((p) => contains([p.outer], [0, 0.65])) ?? pieces(estate)[0]
   const holes = main.holes.filter((h) => area([h]) > 7)
-  const fence = pieces(difference([straighten(main.outer), ...holes], city.keep)).find((p) => contains([p.outer], [0, 0.65]))
+  const fence = pieces(difference([straighten(main.outer), ...holes], city.keep)).find((p) =>
+    contains([p.outer], [0, 0.65]),
+  )
   return makeFootprint([fence.outer, ...fence.holes])
 }

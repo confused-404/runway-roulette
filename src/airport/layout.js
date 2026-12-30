@@ -52,7 +52,14 @@ export function designAirfield(seed, ids = []) {
     end = 8 + nudge(0, 0.7)
   const wing = nudge(-0.35, 0.3)
   building('tower', 'tower', -7.45, -4.52, 1.05, 1.04)
-  building('T1', 'passenger', has('east') ? 0.82 : -1 + wing / 2, -5.07, has('east') ? 15.05 : 11.4 + wing, 1.08)
+  building(
+    'T1',
+    'passenger',
+    has('east') ? 0.82 : -1 + wing / 2,
+    -5.07,
+    has('east') ? 15.05 : 11.4 + wing,
+    1.08,
+  )
   stand('A', 'T1', [gateA, -3.6], 3, [gateA, apron])
   stand('B', 'T1', [-1, -3.6], 2, [-1, apron])
   stand('C', 'T1', [gateC, -3.6], has('wide') ? 3 : 2, [gateC, apron])
@@ -125,7 +132,9 @@ export function designAirfield(seed, ids = []) {
     ])
     entries.unshift([-16, mainZ])
   }
-  strip(mainId, has('parallel') ? '09L' : '09', [west, mainZ], [end, mainZ], 2.05, 3, entries, [[touch, mainZ]])
+  strip(mainId, has('parallel') ? '09L' : '09', [west, mainZ], [end, mainZ], 2.05, 3, entries, [
+    [touch, mainZ],
+  ])
 
   // Land across an arterial is continuous at apron level. A city tunnel
   // preserves the existing street below it, including routes to the bridges.
@@ -173,11 +182,7 @@ export function designAirfield(seed, ids = []) {
     crossB = [5.016, 3.3]
   const crossExit = coordinate(mix(crossA, crossB, (southApron - crossA[1]) / (crossB[1] - crossA[1])))
   if (southern) {
-    lane('bravo', [
-      [-8.75, southApron],
-      ...(has('crosswind') ? [crossExit] : []),
-      [8.8, southApron],
-    ])
+    lane('bravo', [[-8.75, southApron], ...(has('crosswind') ? [crossExit] : []), [8.8, southApron]])
     lane('west-cross', [
       [-7.34, apron],
       [-7.34, southApron],

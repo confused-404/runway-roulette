@@ -130,21 +130,29 @@ export function pieces(region) {
   const result = []
   const walk = (node) => {
     if (!node.IsOpen && node.m_polygon.length >= 3 && !node.IsHole()) {
-      const holes = node.Childs().filter((c) => !c.IsOpen && c.m_polygon.length >= 3).map((c) => fromClip([c.m_polygon])[0])
+      const holes = node
+        .Childs()
+        .filter((c) => !c.IsOpen && c.m_polygon.length >= 3)
+        .map((c) => fromClip([c.m_polygon])[0])
       result.push({ outer: fromClip([node.m_polygon])[0], holes })
     }
     for (const child of node.Childs()) walk(child)
   }
   walk(tree)
-  const pieceArea = (p) => Math.abs(signedArea(p.outer)) - p.holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0)
+  const pieceArea = (p) =>
+    Math.abs(signedArea(p.outer)) - p.holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0)
   return result.sort((a, b) => pieceArea(b) - pieceArea(a))
 }
 
 function onSegment(p, a, b) {
   const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
   if (Math.abs(cross) > 1e-9) return false
-  return p[0] >= Math.min(a[0], b[0]) - 1e-9 && p[0] <= Math.max(a[0], b[0]) + 1e-9 &&
-    p[1] >= Math.min(a[1], b[1]) - 1e-9 && p[1] <= Math.max(a[1], b[1]) + 1e-9
+  return (
+    p[0] >= Math.min(a[0], b[0]) - 1e-9 &&
+    p[0] <= Math.max(a[0], b[0]) + 1e-9 &&
+    p[1] >= Math.min(a[1], b[1]) - 1e-9 &&
+    p[1] <= Math.max(a[1], b[1]) + 1e-9
+  )
 }
 
 export function contains(region, p) {
@@ -154,7 +162,7 @@ export function contains(region, p) {
       const a = ring[i]
       const b = ring[(i + 1) % ring.length]
       if (onSegment(p, a, b)) return true
-      if ((a[1] > p[1]) !== (b[1] > p[1])) {
+      if (a[1] > p[1] !== b[1] > p[1]) {
         const x = a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1])
         if (x > p[0]) crossings++
       }
@@ -176,6 +184,10 @@ export function centroid(ring) {
     cx += (x1 + x2) * cross
     cy += (z1 + z2) * cross
   }
-  if (sum === 0) return [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length]
+  if (sum === 0)
+    return [
+      ring.reduce((s, p) => s + p[0], 0) / ring.length,
+      ring.reduce((s, p) => s + p[1], 0) / ring.length,
+    ]
   return [cx / (3 * sum), cy / (3 * sum)]
 }

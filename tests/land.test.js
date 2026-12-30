@@ -79,11 +79,25 @@ test('roads go around an expansion, or under it with entrances exactly at the fe
   for (const seed of [1, 12, 30, 77]) {
     const master = masterPlan({
       seed,
-      projects: ['remote', 'long', 'cargo', 'north', 'link', 'maintenance', 'south', 'pier', 'district', 'ring'],
+      projects: [
+        'remote',
+        'long',
+        'cargo',
+        'north',
+        'link',
+        'maintenance',
+        'south',
+        'pier',
+        'district',
+        'ring',
+      ],
     })
     realigned += master.detours.length
     for (const { points } of master.detours)
-      assert.ok(points.every((p) => !master.footprint.owns(p, 0.2)), 'detour crosses the fence on ' + seed)
+      assert.ok(
+        points.every((p) => !master.footprint.owns(p, 0.2)),
+        'detour crosses the fence on ' + seed,
+      )
     for (const [p] of master.tunnels.flatMap((t) => t.portals)) {
       portals++
       assert.ok(master.footprint.owns(p, 0.001))

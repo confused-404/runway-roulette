@@ -57,7 +57,8 @@ export function surface() {
     }
   }
   function dashes(path, width, y, color, on, off, shift = 0) {
-    for (let i = 0; i + 1 < path.length; i += on + off) ribbon(path.slice(i, i + on + 1), width, y, color, shift)
+    for (let i = 0; i + 1 < path.length; i += on + off)
+      ribbon(path.slice(i, i + on + 1), width, y, color, shift)
   }
   function wall(path, shift, y0, y1, color) {
     tint.set(color)

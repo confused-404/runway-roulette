@@ -10,7 +10,13 @@ import { cube, paint, place } from './shapes-3d.js'
 const count = 460,
   samples = 1024,
   routes = 220
-const tracks = new T.DataTexture(new Float32Array(samples * routes * 4), samples, routes, T.RGBAFormat, T.FloatType)
+const tracks = new T.DataTexture(
+  new Float32Array(samples * routes * 4),
+  samples,
+  routes,
+  T.RGBAFormat,
+  T.FloatType,
+)
 const speeds = new T.InstancedBufferAttribute(new Float32Array(count), 1),
   lanes = new T.InstancedBufferAttribute(new Float32Array(count), 1),
   rowOf = new T.InstancedBufferAttribute(new Float32Array(count), 1)
@@ -37,9 +43,20 @@ export function configureTraffic(master) {
   assign(12, () => quay, 1.7, 0.2)
   const road = trips.get(busy.id)
   const wide = busy.width > 1.2
-  assign(wide ? 64 : 34, () => road, 1.6, (i) => (wide ? 0.24 + (i % 2) * 0.27 : 0.2))
+  assign(
+    wide ? 64 : 34,
+    () => road,
+    1.6,
+    (i) => (wide ? 0.24 + (i % 2) * 0.27 : 0.2),
+  )
   const fast = both(city.highway)
-  assign(96, () => fast, 3.1, (i) => 0.29 + (i % 2) * 0.35, 0.21)
+  assign(
+    96,
+    () => fast,
+    3.1,
+    (i) => 0.29 + (i % 2) * 0.35,
+    0.21,
+  )
   const avenues = [...trips.values()]
   assign(120, (i) => avenues[i % avenues.length], 1.5, 0.2)
   assign(count, (i) => pool[(i * 7) % pool.length], 0.95, 0.09)
@@ -101,7 +118,15 @@ export function traffic(scene) {
   body.setAttribute('track', rowOf)
   const cars = new T.InstancedMesh(body, mat, count)
   for (let i = 0; i < count; i++)
-    place(cars, i, [0, 0.05, 0, 0.27, 0.12, 0.13, [0xf3c04f, 0xcf5a4c, 0xf0ece2, 0x4a8db3, 0x2b3a48, 0x8fa0a6][i % 6]])
+    place(cars, i, [
+      0,
+      0.05,
+      0,
+      0.27,
+      0.12,
+      0.13,
+      [0xf3c04f, 0xcf5a4c, 0xf0ece2, 0x4a8db3, 0x2b3a48, 0x8fa0a6][i % 6],
+    ])
   cars.frustumCulled = false
   scene.add(cars)
   const vessels = new T.InstancedMesh(cube, paint, 48)
@@ -113,7 +138,15 @@ export function traffic(scene) {
     if (repaint) {
       repaint = false
       for (let i = 0; i < 12; i++)
-        place(cars, i, [0, 0.08, 0, trucks ? 0.6 : 0.3, trucks ? 0.18 : 0.12, 0.16, trucks ? 0xf19741 : 0xf0ece2])
+        place(cars, i, [
+          0,
+          0.08,
+          0,
+          trucks ? 0.6 : 0.3,
+          trucks ? 0.18 : 0.12,
+          0.16,
+          trucks ? 0xf19741 : 0xf0ece2,
+        ])
       cars.instanceMatrix.needsUpdate = cars.instanceColor.needsUpdate = true
     }
     let n = 0
@@ -143,7 +176,8 @@ export function traffic(scene) {
       piece(0, 0, 1.52, 0.46, -0.056, 0x254454)
       piece(0.75, 0, 0.18, 0.32, -0.056, 0xd4e4d5)
       piece(-0.52, 0, 0.33, 0.39, -0.05, 0xfff5dc)
-      for (let j = 0; j < 3; j++) piece(-0.19 + j * 0.31, 0, 0.26, 0.33, -0.05, [0xe79054, 0x5593ad, 0xe9c27a][(i + j) % 3])
+      for (let j = 0; j < 3; j++)
+        piece(-0.19 + j * 0.31, 0, 0.26, 0.33, -0.05, [0xe79054, 0x5593ad, 0xe9c27a][(i + j) % 3])
       for (const side of [-1, 1]) piece(-1.12, side * 0.27, 0.74, 0.05, -0.057, 0xb9e4da, -side * 0.21)
     }
     vessels.instanceMatrix.needsUpdate = true

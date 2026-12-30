@@ -9,10 +9,21 @@ import { blueprint } from '../src/airport/blueprints.js'
 import { pieces, area } from '../src/geometry/shapes.js'
 
 const plans = [3, 8, 12, 21, 30, 44].flatMap((seed) =>
-  ['starter', 'hub', 'metropolis'].map((mode) => [seed + ' ' + mode, masterPlan({ seed, projects: blueprint(seed, mode) })]),
+  ['starter', 'hub', 'metropolis'].map((mode) => [
+    seed + ' ' + mode,
+    masterPlan({ seed, projects: blueprint(seed, mode) }),
+  ]),
 )
 test('a road is straight between bends and holds one radius through each', () => {
-  const path = align([[0, 0], [20, 0], [20, 20]], 4, 0.25)
+  const path = align(
+    [
+      [0, 0],
+      [20, 0],
+      [20, 20],
+    ],
+    4,
+    0.25,
+  )
   for (const p of path) {
     const [x, z] = p
     if (x < 15.9) assert.ok(Math.abs(z) < 1e-9)
@@ -20,7 +31,17 @@ test('a road is straight between bends and holds one radius through each', () =>
     else if (x > 16.1 && z < 3.9) assert.ok(Math.abs(dist(p, [16, 4]) - 4) < 0.02, 'radius at ' + p)
   }
   // Too little room eases the curve rather than overshooting the straights.
-  assert.ok(align([[0, 0], [3, 0], [3, 3], [6, 3]], 9).every(([x, z]) => x > -0.01 && x < 6.01 && z > -0.01 && z < 3.01))
+  assert.ok(
+    align(
+      [
+        [0, 0],
+        [3, 0],
+        [3, 3],
+        [6, 3],
+      ],
+      9,
+    ).every(([x, z]) => x > -0.01 && x < 6.01 && z > -0.01 && z < 3.01),
+  )
 })
 test('main roads are mostly straight', () => {
   for (let seed = 0; seed < 12; seed++) {
@@ -29,7 +50,8 @@ test('main roads are mostly straight', () => {
     for (const { path } of planCity(seed).streets.filter((a) => a.kind === 'avenue'))
       for (let i = 2; i < path.length; i++) {
         const [a, b, c] = [path[i - 2], path[i - 1], path[i]]
-        const turn = Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (dist(a, b) * dist(b, c))
+        const turn =
+          Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (dist(a, b) * dist(b, c))
         total++
         if (turn > 0.01) bent++
       }
@@ -50,7 +72,10 @@ test('cities mix junction types and every branch still meets its main road', () 
         if (Math.abs(end[0]) > 50 || Math.abs(end[1]) > 30) continue
         // Beside a tunnel there is nothing left at the surface to join.
         if (master.tunnels.some((t) => t.kind === 'avenue') && master.footprint.owns(end, 1.1)) continue
-        assert.ok(main.some((a) => a !== road && lineDistance(end, a.path) < 0.35), `${name}: ${road.id} is cut off at ${end}`)
+        assert.ok(
+          main.some((a) => a !== road && lineDistance(end, a.path) < 0.35),
+          `${name}: ${road.id} is cut off at ${end}`,
+        )
       }
   }
   assert.deepEqual([...kinds].sort(), ['delta', 'roundabout', 'signal', 'tee'])
@@ -58,13 +83,20 @@ test('cities mix junction types and every branch still meets its main road', () 
 test('traffic keeps to the pavement and never drives over a roundabout', () => {
   for (const [name, master] of plans) {
     const paving = roadworks(master.nodes, master.streets)
-    assert.ok(pieces(paving.surface).length === 1 || master.tunnels.length, name + ' road network is in pieces')
+    assert.ok(
+      pieces(paving.surface).length === 1 || master.tunnels.length,
+      name + ' road network is in pieces',
+    )
     assert.ok(area(paving.surface) > 100)
     for (const { id, path } of circuits(master.streets, master.nodes)) {
       for (let i = 1; i < path.length; i++) {
         assert.ok(dist(path[i - 1], path[i]) < 2.4, `${name}: ${id} jumps at ${path[i]}`)
         for (const node of master.nodes)
-          if (node.kind === 'roundabout') assert.ok(dist(path[i], node.at) > roundabout.island, `${name}: ${id} crosses the island at ${node.at}`)
+          if (node.kind === 'roundabout')
+            assert.ok(
+              dist(path[i], node.at) > roundabout.island,
+              `${name}: ${id} crosses the island at ${node.at}`,
+            )
       }
     }
   }

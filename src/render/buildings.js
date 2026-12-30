@@ -69,7 +69,9 @@ export function forecourt(master, box, land, r) {
   const [x, z] = front.at,
     back = z - front.d / 2
   const across = roads
-    .flatMap((a) => a.path.filter((p) => Math.abs(p[0] - x) < front.w / 2 && p[1] < back).map((p) => ({ p, a })))
+    .flatMap((a) =>
+      a.path.filter((p) => Math.abs(p[0] - x) < front.w / 2 && p[1] < back).map((p) => ({ p, a })),
+    )
     .sort((a, b) => b.p[1] - a.p[1])[0]
   if (!across) return
   const edge = across.p[1] + across.a.width / 2
@@ -105,5 +107,6 @@ export function forecourt(master, box, land, r) {
   const colors = [0xf0ede2, 0xc7514a, 0x3f7ca8, 0x2f3d4a, 0xe3b04b, 0x9aa7ab]
   for (let row = back - 0.78; row > edge + 0.3; row -= 0.5)
     for (let a = x - w / 2 + 0.85; a < x + w / 2 - 0.8; a += 0.24)
-      if (r() < 0.74 && contains(paved, [a, row])) box(a, 0.105, row, 0.13, 0.09, 0.27, colors[Math.floor(r() * 6)])
+      if (r() < 0.74 && contains(paved, [a, row]))
+        box(a, 0.105, row, 0.13, 0.09, 0.27, colors[Math.floor(r() * 6)])
 }

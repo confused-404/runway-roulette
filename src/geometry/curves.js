@@ -1,4 +1,16 @@
-import { add, sub, mul, mix, dist, unit, normal, dot, cross, intersections, pointDistance } from './geometry.js'
+import {
+  add,
+  sub,
+  mul,
+  mix,
+  dist,
+  unit,
+  normal,
+  dot,
+  cross,
+  intersections,
+  pointDistance,
+} from './geometry.js'
 
 // Seeded stream. Give each block its own so one change never reshuffles a city.
 export function random(seed) {

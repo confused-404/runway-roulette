@@ -96,8 +96,11 @@ function relocate(path, first, last, way, radius, corners, legal) {
         return sum + (corner ? 14 * Math.max(0, t - 1) ** 2 : 3 + 16 * Math.max(0, t - 0.5) ** 2)
       }, 0)
       const cost =
-        1.5 * (measure(bends) - (e - s)) + 0.12 * (near - s + e - far) + swerve +
-        (from.corner || straight(s) ? 0 : 3) + (to.corner || straight(e) ? 0 : 3)
+        1.5 * (measure(bends) - (e - s)) +
+        0.12 * (near - s + e - far) +
+        swerve +
+        (from.corner || straight(s) ? 0 : 3) +
+        (to.corner || straight(e) ? 0 : 3)
       if (best && best.cost <= cost) continue
       const bend = align(ends.slice(from.corner ? 1 : 0, to.corner ? -1 : undefined), radius, 0.5)
       if (legal(bend)) best = { cost, bend, s, e, from, to }
@@ -149,7 +152,9 @@ export function reroute(city, footprint, { wide } = {}) {
       endsIn = guard.owns(road.path.at(-1))
     if (startsIn || endsIn || hits.length === 1) {
       // A branch off a relocated road simply gets shorter.
-      const path = startsIn ? [last.at, ...road.path.slice(last.i)] : [...road.path.slice(0, first.i), first.at]
+      const path = startsIn
+        ? [last.at, ...road.path.slice(last.i)]
+        : [...road.path.slice(0, first.i), first.at]
       if (measure(path) > 1) streets.push({ ...road, width, path })
       continue
     }
@@ -166,7 +171,14 @@ export function reroute(city, footprint, { wide } = {}) {
       vacated.push(stroke(result.vacated, width + 1))
       fresh.push(stroke(result.bend, width + 0.3))
       for (const [k, path] of result.old.entries())
-        if (measure(path) > 2.4) streets.push({ id: road.id + '/old' + k, kind: 'street', width: 0.5, path: resample(path, 0.6), old: true })
+        if (measure(path) > 2.4)
+          streets.push({
+            id: road.id + '/old' + k,
+            kind: 'street',
+            width: 0.5,
+            path: resample(path, 0.6),
+            old: true,
+          })
     } else {
       streets.push({ ...road, width })
       tunnels.push(...streetCrossings({ streets: [road] }, footprint))
@@ -201,9 +213,11 @@ export function reroute(city, footprint, { wide } = {}) {
   }
   const nodes = junctions(city, streets, (p) => footprint.owns(p, 1.7))
   for (const node of city.nodes)
-    if (!nodes.some((n) => n.kind === node.kind && dist(n.at, node.at) < 0.3)) vacated.push(offset(plot(node), 0.4))
+    if (!nodes.some((n) => n.kind === node.kind && dist(n.at, node.at) < 0.3))
+      vacated.push(offset(plot(node), 0.4))
   for (const node of nodes)
-    if (!city.nodes.some((n) => n.kind === node.kind && dist(n.at, node.at) < 0.3)) fresh.push(...[plot(node)].filter((r) => r.length))
+    if (!city.nodes.some((n) => n.kind === node.kind && dist(n.at, node.at) < 0.3))
+      fresh.push(...[plot(node)].filter((r) => r.length))
   if (stubs.length > 1) {
     const edge = clean(offset(closing(footprint.region, 3), 0.36), 0.2)
     const line = rounded(pieces(edge)[0].outer, 0.9)
@@ -231,5 +245,12 @@ export function reroute(city, footprint, { wide } = {}) {
   }
   const region = union(...fresh)
   const blocks = city.blocks.map((b) => [b.boundary, ...b.holes])
-  return { streets, nodes, vacated: vacated.length ? difference(union(...vacated), union(...blocks)) : [], detours, tunnels, works: region.length ? makeFootprint(region) : null }
+  return {
+    streets,
+    nodes,
+    vacated: vacated.length ? difference(union(...vacated), union(...blocks)) : [],
+    detours,
+    tunnels,
+    works: region.length ? makeFootprint(region) : null,
+  }
 }

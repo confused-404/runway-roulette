@@ -76,13 +76,7 @@ export function compileAirfield(raw) {
     plan.runways.length && plan.terminals.length && plan.stands.length,
     'missing operating facilities',
   )
-  for (const item of [
-    ...raw.stands,
-    ...raw.runways,
-    ...raw.terminals,
-    ...raw.facilities,
-    ...raw.links,
-  ]) {
+  for (const item of [...raw.stands, ...raw.runways, ...raw.terminals, ...raw.facilities, ...raw.links]) {
     check(item.id, item.id && !ids.has(item.id), 'missing or duplicate airport ID')
     ids.add(item.id)
   }

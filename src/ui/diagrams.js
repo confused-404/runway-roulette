@@ -56,7 +56,9 @@ export function diagram(after, before = null) {
   // City deals happen beyond the fence, so draw the part that changes.
   const civic = []
   if (p.projects.includes('boulevard')) {
-    const road = after.streets.find((a) => a.id === terminalRoad(after.city)).path.filter((q) => Math.abs(q[0]) < 13)
+    const road = after.streets
+      .find((a) => a.id === terminalRoad(after.city))
+      .path.filter((q) => Math.abs(q[0]) < 13)
     const fresh = base && !base.projects.includes('boulevard')
     art += trace(road, 1.42, fresh ? gold : '#6f8a93') + trace(road, 0.14, '#234854')
     civic.push(...road)

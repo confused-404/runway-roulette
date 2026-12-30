@@ -64,7 +64,11 @@ export function drawAirport(master, box, land) {
       const padWidth = t.w + 0.14
       const mid = (front + edge) * 0.5,
         depth = Math.abs(front - edge)
-      land.fill(offset([rect(x, mid, padWidth - 0.5, Math.max(0.2, depth - 0.5))], 0.25), 0.068, cargo ? 0xb8a58d : 0xa9b4b2)
+      land.fill(
+        offset([rect(x, mid, padWidth - 0.5, Math.max(0.2, depth - 0.5))], 0.25),
+        0.068,
+        cargo ? 0xb8a58d : 0xa9b4b2,
+      )
       for (let i = 1; i < Math.round(padWidth / 0.94); i++) {
         const seam = x - padWidth / 2 + (i * padWidth) / Math.round(padWidth / 0.94)
         box(seam, 0.071, mid, 0.018, 0.006, depth, 0x839497)
@@ -211,7 +215,11 @@ export function drawAirport(master, box, land) {
           const p = mix(a, b, d / dist(a, b))
           for (const sign of [-1, 1]) {
             const [x, z] = add(p, mul(side, width * 0.49 * sign))
-            if (onRunway([x, z], 0.1) || plan.graph.edges.some((e) => e.lane !== lane.id && pointDistance([x, z], e.a, e.b) < 0.6)) continue
+            if (
+              onRunway([x, z], 0.1) ||
+              plan.graph.edges.some((e) => e.lane !== lane.id && pointDistance([x, z], e.a, e.b) < 0.6)
+            )
+              continue
             box(x, 0.141, z, 0.065, 0.04, 0.065, 0x68ccff)
           }
         }

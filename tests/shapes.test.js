@@ -1,8 +1,27 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { union, difference, intersect, offset, stroke, closing, opening, signedArea, area, clean, pieces, contains, centroid } from '../src/geometry/shapes.js'
+import {
+  union,
+  difference,
+  intersect,
+  offset,
+  stroke,
+  closing,
+  opening,
+  signedArea,
+  area,
+  clean,
+  pieces,
+  contains,
+  centroid,
+} from '../src/geometry/shapes.js'
 
-const sq = (x, z, s) => [[x, z], [x + s, z], [x + s, z + s], [x, z + s]]
+const sq = (x, z, s) => [
+  [x, z],
+  [x + s, z],
+  [x + s, z + s],
+  [x, z + s],
+]
 const approx = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`)
 
 test('union of overlapping squares', () => {
@@ -46,14 +65,29 @@ test('closing fills narrow notch, opening removes spike', () => {
   const closed = closing(pair, 1)
   assert.ok(contains(closed, [2.2, 1]))
   // Spike: thin rectangle attached to a square
-  const spiky = [sq(0, 0, 4), [[2, 4], [2.4, 4], [2.4, 6], [2, 6]]]
+  const spiky = [
+    sq(0, 0, 4),
+    [
+      [2, 4],
+      [2.4, 4],
+      [2.4, 6],
+      [2, 6],
+    ],
+  ]
   const opened = opening(spiky, 1)
   assert.ok(!contains(opened, [2.2, 5]))
   assert.ok(contains(opened, [2, 2]))
 })
 
 test('stroke of L-shaped line', () => {
-  const r = stroke([[0, 0], [4, 0], [4, 4]], 1)
+  const r = stroke(
+    [
+      [0, 0],
+      [4, 0],
+      [4, 4],
+    ],
+    1,
+  )
   assert.ok(area(r) > 8 && area(r) < 9.5) // arms plus round end caps
   assert.ok(contains(r, [2, 0]))
   assert.ok(contains(r, [4, 2]))
@@ -105,7 +139,13 @@ test('signedArea and centroid', () => {
 })
 
 test('clean drops collinear / tiny rings', () => {
-  const ring = [[0, 0], [1, 0], [2, 0], [2, 2], [0, 2]]
+  const ring = [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [2, 2],
+    [0, 2],
+  ]
   const cleaned = clean([ring])
   assert.equal(cleaned[0].length, 4)
   assert.deepEqual(clean([sq(0, 0, 0.001)]), []) // tiny area dropped
@@ -124,7 +164,11 @@ test('inputs not mutated', () => {
   clean(a)
   pieces(a)
   assert.equal(JSON.stringify([a, b]), snapshot)
-  const line = [[0, 0], [4, 0], [4, 4]]
+  const line = [
+    [0, 0],
+    [4, 0],
+    [4, 4],
+  ]
   const lineSnap = JSON.stringify(line)
   stroke(line, 1)
   assert.equal(JSON.stringify(line), lineSnap)

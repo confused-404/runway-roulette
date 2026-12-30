@@ -41,7 +41,8 @@ export function parcel(city, block) {
       [-1, 1],
     ].map(([a, b]) => add(at, add(mul(u, (a * w) / 2), mul(v, (b * d) / 2))))
   }
-  const occupy = (at, yaw, w, d) => taken.push({ at, polygon: oriented(at, yaw, w, d), radius: Math.hypot(w, d) / 2 })
+  const occupy = (at, yaw, w, d) =>
+    taken.push({ at, polygon: oriented(at, yaw, w, d), radius: Math.hypot(w, d) / 2 })
   function building(at, yaw, w, d, height, style, options = {}) {
     const polygon = oriented(at, yaw, w + 0.11, d + 0.11),
       radius = Math.hypot(w + 0.11, d + 0.11) / 2
@@ -70,14 +71,22 @@ export function parcel(city, block) {
     return true
   }
   const tree = (at, size = 0.42 + r() * 0.42) => {
-    if (!contains(region, at) || contains(water, at) || taken.some((t) => dist(t.at, at) < t.radius + 0.12 && inside(at, t.polygon))) return
+    if (
+      !contains(region, at) ||
+      contains(water, at) ||
+      taken.some((t) => dist(t.at, at) < t.radius + 0.12 && inside(at, t.polygon))
+    )
+      return
     plants.push([at[0], at[1], size, [0x2f8a5f, 0x3f9c62, 0x57a75f, 0x77a84f, 0x2c7a62][Math.floor(r() * 5)]])
   }
   const bounds = ring.reduce(
     ([a, b, c, d], [x, z]) => [Math.min(a, x), Math.min(b, z), Math.max(c, x), Math.max(d, z)],
     [Infinity, Infinity, -Infinity, -Infinity],
   )
-  const somewhere = () => [bounds[0] + r() * (bounds[2] - bounds[0]), bounds[1] + r() * (bounds[3] - bounds[1])]
+  const somewhere = () => [
+    bounds[0] + r() * (bounds[2] - bounds[0]),
+    bounds[1] + r() * (bounds[3] - bounds[1]),
+  ]
   const scatter = (density, where = region) => {
     for (let i = 0; i < area(region) * density; i++) {
       const p = somewhere()
@@ -158,7 +167,8 @@ export function parcel(city, block) {
         const n = loop.length - 1
         const first = Math.floor(r() * n)
         locals.push(loop, connect(loop[first]))
-        if (area([inner.outer]) > 12) locals.push(connect(loop[(first + Math.floor(n * (0.4 + r() * 0.2))) % n]))
+        if (area([inner.outer]) > 12)
+          locals.push(connect(loop[(first + Math.floor(n * (0.4 + r() * 0.2))) % n]))
         loop.closed = false
         const winding = signedArea(inner.outer) > 0 ? 1 : -1
         rows(loop, winding, 0.4, house)
@@ -237,9 +247,23 @@ export function parcel(city, block) {
     if (use !== 'yard') {
       for (let i = 0; i < 3; i++) {
         const a = (i - 1) * 2.7
-        building(spot(a, -f.short * 0.12), yaw, 2.2 - r() * 0.5, Math.min(2, f.short * 0.42), 0.55 + r() * 0.25, 3)
+        building(
+          spot(a, -f.short * 0.12),
+          yaw,
+          2.2 - r() * 0.5,
+          Math.min(2, f.short * 0.42),
+          0.55 + r() * 0.25,
+          3,
+        )
       }
-      rows(ring, 1, 0.3, () => ({ w: 1 + r() * 0.7, d: 0.85 + r() * 0.3, h: 0.42 + r() * 0.24, gap: 0.5, style: 3, skip: r() < 0.25 }))
+      rows(ring, 1, 0.3, () => ({
+        w: 1 + r() * 0.7,
+        d: 0.85 + r() * 0.3,
+        h: 0.42 + r() * 0.24,
+        gap: 0.5,
+        style: 3,
+        skip: r() < 0.25,
+      }))
     }
     const colors = [0xc9694a, 0x5a7f96, 0xe0ae58, 0x7b8f82, 0xe8e0cf]
     for (let a = -f.long / 2; a < f.long / 2; a += 0.92)
@@ -259,7 +283,12 @@ export function parcel(city, block) {
       const origin = add(f.center, mul(across, b))
       for (const [u, v] of chords(offset(region, -0.4), origin, f.axis))
         if (v - u > 0.8)
-          walks.push([[add(origin, mul(f.axis, u)), add(origin, mul(f.axis, v))], 0.2, -0.042, mixColor(tone, 0x6f8b45, 0.3)])
+          walks.push([
+            [add(origin, mul(f.axis, u)), add(origin, mul(f.axis, v))],
+            0.2,
+            -0.042,
+            mixColor(tone, 0x6f8b45, 0.3),
+          ])
     }
     rows(ring, 1, 0.35, () => ({ ...house(), skip: r() < 0.93, gap: 1.6 }))
     for (const p of resample(ring, 0.8, true)) if (r() < 0.45) tree(p, 0.3 + r() * 0.3)
@@ -270,26 +299,45 @@ export function parcel(city, block) {
       const pitch = oriented(at, yaw, size, size * 0.62)
       if (!free(pitch, size * 0.6, at)) continue
       const inner = oriented(at, yaw, size - 0.12, size * 0.62 - 0.12)
-      fills.push({ region: [pitch], y: -0.046, color: 0xeff0dc }, { region: [inner], y: -0.041, color: 0x5ba567 })
+      fills.push(
+        { region: [pitch], y: -0.046, color: 0xeff0dc },
+        { region: [inner], y: -0.041, color: 0x5ba567 },
+      )
       for (let i = 0; i < 3; i++)
-        fills.push({ region: [oriented(add(at, mul(f.axis, (i - 1) * size * 0.3)), yaw, size * 0.14, size * 0.62 - 0.12)], y: -0.038, color: 0x66b071 })
-      walks.push([[add(at, mul(across, -size * 0.3)), add(at, mul(across, size * 0.3))], 0.05, -0.034, 0xeff0dc])
+        fills.push({
+          region: [
+            oriented(add(at, mul(f.axis, (i - 1) * size * 0.3)), yaw, size * 0.14, size * 0.62 - 0.12),
+          ],
+          y: -0.038,
+          color: 0x66b071,
+        })
+      walks.push([
+        [add(at, mul(across, -size * 0.3)), add(at, mul(across, size * 0.3))],
+        0.05,
+        -0.034,
+        0xeff0dc,
+      ])
       occupy(at, yaw, size, size * 0.62)
       break
     }
-    if (use === 'school') building(add(f.center, mul(f.axis, -f.long * 0.3)), yaw, 0.9, Math.min(2.2, f.short * 0.55), 0.5, 1)
+    if (use === 'school')
+      building(add(f.center, mul(f.axis, -f.long * 0.3)), yaw, 0.9, Math.min(2.2, f.short * 0.55), 0.5, 1)
     scatter(0.6)
   } else {
     // Parks, commons and leftover corners.
     const pond = use === 'park' && pieces(opening(offset(region, -f.short * 0.32), 0.35))[0]
     if (pond && area([pond.outer]) > 1) {
       water.push(...offset([pond.outer], 0.12))
-      fills.push({ region: offset([pond.outer], 0.2), y: -0.048, color: 0xe0cf9f }, { region: [pond.outer], y: -0.043, color: 0x5cb0bb })
+      fills.push(
+        { region: offset([pond.outer], 0.2), y: -0.048, color: 0xe0cf9f },
+        { region: [pond.outer], y: -0.043, color: 0x5cb0bb },
+      )
       occupy(centroid(pond.outer), yaw, f.long * 0.36, f.short * 0.3)
     }
     if (use === 'park' || use === 'greenbelt' || use === 'reserve') {
       const inner = pieces(opening(offset(region, -Math.min(0.9, f.short * 0.2)), 0.5))[0]
-      if (inner && area([inner.outer]) > 3) walks.push([resample(inner.outer, 0.5, true), 0.13, -0.038, 0xe4d7ab])
+      if (inner && area([inner.outer]) > 3)
+        walks.push([resample(inner.outer, 0.5, true), 0.13, -0.038, 0xe4d7ab])
     }
     if (use === 'greenbelt') {
       // Kept low for the approach. Clumps of trees leave the centerline open.

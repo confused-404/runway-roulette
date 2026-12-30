@@ -28,7 +28,10 @@ export function surveySites(city, sizes) {
         if (loss < 0.02) continue
         const acquired = parcel(city, b).lots.filter((lot) => overlap(buildout, lot.polygon))
         impacts.push({ id: b.id, use: b.use, area: rounded(loss), buildings: acquired.length })
-        cost += loss * (weight[b.use] ?? 1.8) + (b.id === 'airfield' ? 0 : b.use === 'square' ? 60 : 1.4) + acquired.length * (b.residential ? 4 : 2)
+        cost +=
+          loss * (weight[b.use] ?? 1.8) +
+          (b.id === 'airfield' ? 0 : b.use === 'square' ? 60 : 1.4) +
+          acquired.length * (b.residential ? 4 : 2)
       }
       // Stay near the west spine and favor an unobstructed taxi throat.
       cost += (left + 9.4) * 1.7 + (sign === 1 ? 3 : 0)
@@ -80,7 +83,7 @@ export function addDistrict(site, { layout, has, building, stand, lane }) {
     [loop ? east : rounded(right - 0.53), apron],
   ])
   if (loop) {
-      const eastAccess = south
+    const eastAccess = south
       ? [
           [8.8, 2.92],
           [east, 3.54],

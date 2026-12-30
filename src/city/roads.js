@@ -26,13 +26,18 @@ export function stations(path) {
     return s
   }
   const slice = (from, to) =>
-    from >= to ? [] : [point(from), ...path.filter((_, i) => at[i] > from + 1e-3 && at[i] < to - 1e-3), point(to)]
+    from >= to
+      ? []
+      : [point(from), ...path.filter((_, i) => at[i] > from + 1e-3 && at[i] < to - 1e-3), point(to)]
   return { length, point, locate, slice }
 }
 
 export const roundabout = { outer: 1.42, island: 0.62, lane: 0.82 }
 export const disk = ([x, z], r, n = 28) =>
-  Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)])
+  Array.from({ length: n }, (_, i) => [
+    x + r * Math.cos((i * 2 * Math.PI) / n),
+    z + r * Math.sin((i * 2 * Math.PI) / n),
+  ])
 // How far down each arm a green triangle spreads: along the branch, along the main road.
 const spread = { delta: [3.5, 2.4], turn: [0.95, 0.95] }
 
@@ -61,7 +66,14 @@ export function junctions(city, streets, blocked = () => false) {
         s = line.locate(at)
       for (const sign of [-1, 1]) {
         if (sign < 0 ? s < 2 : line.length - s < 2) continue
-        arms.push({ road, line, s, sign, dir: unit(line.point(s), line.point(s + sign * 1.6)), ends: s < 2 || line.length - s < 2 })
+        arms.push({
+          road,
+          line,
+          s,
+          sign,
+          dir: unit(line.point(s), line.point(s + sign * 1.6)),
+          ends: s < 2 || line.length - s < 2,
+        })
       }
     }
     const roll = random(city.seed + Math.round(at[0]) * 977 + Math.round(at[1]) * 7919)()
@@ -75,7 +87,13 @@ export function junctions(city, streets, blocked = () => false) {
       !arms.some((a) => a.road.width > 1.2)
     const branch = arms.find((a) => a.ends)
     let kind = 'signal'
-    if (space && (arms.length > 4 || (arms.length === 4 && roll < (tight ? 0.6 : 0.2)) || (arms.length === 3 && roll < 0.1))) kind = 'roundabout'
+    if (
+      space &&
+      (arms.length > 4 ||
+        (arms.length === 4 && roll < (tight ? 0.6 : 0.2)) ||
+        (arms.length === 3 && roll < 0.1))
+    )
+      kind = 'roundabout'
     else if (space && arms.length === 3 && branch && roll < 0.65) kind = 'delta'
     else if (arms.length === 3) kind = 'tee'
     return { at, arms, kind, branch, turning: kind === 'signal' && roll > 0.45, tight }
@@ -90,13 +108,18 @@ function leg(node, arm, delta) {
   return bezier(tip, mix(node.at, mix(tip, end, 0.5), delta ? 0.18 : 0), end, 10)
 }
 export const legs = (node) =>
-  node.arms.filter((a) => a !== node.branch).map((arm) => ({ arm, line: leg(node, arm, node.kind === 'delta') }))
+  node.arms
+    .filter((a) => a !== node.branch)
+    .map((arm) => ({ arm, line: leg(node, arm, node.kind === 'delta') }))
 // Ground a junction needs beyond the roads themselves.
 export function plot(node) {
   if (node.kind === 'roundabout') return [disk(node.at, roundabout.outer + 0.16)]
   if (node.kind !== 'delta') return []
   const lines = legs(node).map((l) => l.line)
-  return union(...lines.map((l) => stroke(l, 0.8)), ...(lines.length > 1 ? [[[...lines[0], ...lines[1].slice().reverse()]]] : []))
+  return union(
+    ...lines.map((l) => stroke(l, 0.8)),
+    ...(lines.length > 1 ? [[[...lines[0], ...lines[1].slice().reverse()]]] : []),
+  )
 }
 const reachOf = (node, arm) => {
   if (node.kind === 'roundabout') return roundabout.outer + 0.05
@@ -130,7 +153,12 @@ export function roadworks(nodes, streets) {
     if (node.kind === 'delta') {
       const [a, b] = legs(node).map((l) => l.line)
       paved.push(stroke(a, 0.62), stroke(b, 0.62))
-      greens.push(difference([[...a, ...b.slice().reverse()]], union(stroke(a, 0.74), stroke(b, 0.74), stroke(mainThrough(node), 0.96))))
+      greens.push(
+        difference(
+          [[...a, ...b.slice().reverse()]],
+          union(stroke(a, 0.74), stroke(b, 0.74), stroke(mainThrough(node), 0.96)),
+        ),
+      )
       const { road, s, sign } = node.branch
       if (!trims.has(road)) trims.set(road, [])
       trims.get(road).push(sign > 0 ? [s - 9, s + spread.delta[0]] : [s - spread.delta[0], s + 9])
@@ -168,7 +196,11 @@ export function roadworks(nodes, streets) {
   // A branch cut off by a tunnel ends in a turning circle.
   for (const road of avenues)
     for (const end of [road.path[0], road.path.at(-1)])
-      if (Math.abs(end[0]) < 57 && Math.abs(end[1]) < 34 && !avenues.some((a) => a !== road && lineDistance(end, a.path) < 0.35))
+      if (
+        Math.abs(end[0]) < 57 &&
+        Math.abs(end[1]) < 34 &&
+        !avenues.some((a) => a !== road && lineDistance(end, a.path) < 0.35)
+      )
         paved.push([disk(end, 0.72)])
   const keep = (road, cuts) => {
     const line = stations(road.path),
@@ -183,7 +215,8 @@ export function roadworks(nodes, streets) {
   }
   for (const road of avenues) {
     paved.push(...keep(road, trims.get(road) ?? []).map((path) => stroke(path, road.width)))
-    for (const path of keep(road, breaks.get(road))) if (path.length > 2) dashed.push({ path, width: road.width })
+    for (const path of keep(road, breaks.get(road)))
+      if (path.length > 2) dashed.push({ path, width: road.width })
   }
   const surface = difference(closing(union(...paved), 0.5), union(...islands, ...greens))
   return { surface, islands, greens, stops, zebras, solid, dashed, arrows }
@@ -207,12 +240,19 @@ export function circuits(streets, nodes) {
       const exits = legs(node)
       const { arm, line: turn } = exits[Math.floor(Math.abs(node.at[0]) * 10) % exits.length]
       const wide = node.kind === 'delta' ? spread.delta : spread.turn
-      const onward = arm.sign > 0 ? arm.line.slice(arm.s + wide[1], arm.line.length) : arm.line.slice(0, arm.s - wide[1]).reverse()
+      const onward =
+        arm.sign > 0
+          ? arm.line.slice(arm.s + wide[1], arm.line.length)
+          : arm.line.slice(0, arm.s - wide[1]).reverse()
       const whole = stations(path)
       path =
         sign < 0
           ? [...whole.slice(0, whole.length - wide[0]), ...turn.slice(1), ...onward.slice(1)]
-          : [...onward.reverse(), ...turn.slice().reverse().slice(1), ...whole.slice(wide[0], whole.length).slice(1)]
+          : [
+              ...onward.reverse(),
+              ...turn.slice().reverse().slice(1),
+              ...whole.slice(wide[0], whole.length).slice(1),
+            ]
     }
     return [{ id: road.id, path: [...around(path, circles), ...around(path.slice().reverse(), circles)] }]
   })
@@ -230,7 +270,10 @@ function around(path, circles) {
       endsIn = dist(path.at(-1), at) < roundabout.lane
     if (startsIn || endsIn) {
       // A road that begins here turns around at the island.
-      if (hits.length) path = startsIn ? [hits.at(-1).p, ...path.slice(hits.at(-1).i)] : [...path.slice(0, hits[0].i), hits[0].p]
+      if (hits.length)
+        path = startsIn
+          ? [hits.at(-1).p, ...path.slice(hits.at(-1).i)]
+          : [...path.slice(0, hits[0].i), hits[0].p]
       continue
     }
     if (hits.length < 2) continue

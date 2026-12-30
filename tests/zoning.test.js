@@ -12,7 +12,18 @@ test('every city has a river, an old town, a motorway and a full mix of district
     const bridges = city.streets.filter((s) => s.kind === 'avenue' && crossings(s.path, city.river).length)
     assert.ok(bridges.length >= 3, 'bridges on seed ' + seed)
     const uses = new Set(city.blocks.map((b) => b.use))
-    for (const kind of ['suburb', 'terrace', 'core', 'mixed', 'greenbelt', 'yard', 'reserve', 'square', 'park', 'farm'])
+    for (const kind of [
+      'suburb',
+      'terrace',
+      'core',
+      'mixed',
+      'greenbelt',
+      'yard',
+      'reserve',
+      'square',
+      'park',
+      'farm',
+    ])
       assert.ok(uses.has(kind), kind + ' missing on seed ' + seed)
   }
   assert.deepEqual([...routes].sort(), ['bypass', 'crosstown', 'riverside'])

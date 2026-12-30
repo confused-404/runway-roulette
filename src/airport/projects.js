@@ -224,7 +224,20 @@ export function optionsFor(seed, ids, round = 1) {
       'sorting',
     ],
     ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
-    ['express', 'deice', 'casino', 'link', 'maintenance', 'estates', 'bypass', 'ring', 'repave', 'council', 'boulevard', 'convention'],
+    [
+      'express',
+      'deice',
+      'casino',
+      'link',
+      'maintenance',
+      'estates',
+      'bypass',
+      'ring',
+      'repave',
+      'council',
+      'boulevard',
+      'convention',
+    ],
   ]
   for (const [index, group] of groups.entries()) {
     const pool = group.filter((id) => legal.includes(id))

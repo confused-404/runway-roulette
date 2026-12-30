@@ -12,8 +12,7 @@ document.querySelector('#flights').before(overlay)
 let cached
 const coordinate = (point, y = 0) => screen(...point, y).map((x) => Math.round(x * 10) / 10)
 const path = (points, y = 0) => 'M' + points.map((p) => coordinate(p, y).join(',')).join('L')
-const count = (list, name, plural = 's') =>
-  list.length + ' ' + name + (list.length === 1 ? '' : plural)
+const count = (list, name, plural = 's') => list.length + ' ' + name + (list.length === 1 ? '' : plural)
 const colors = { 1: '#fffad8', 2: '#9df2cc', 3: '#94e3ff' }
 function tag(at, text, kind = '', height = 0, bg = '') {
   const [left, top] = coordinate(at, height)

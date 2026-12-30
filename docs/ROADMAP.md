@@ -50,6 +50,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 | 2026-12-30 | Consolidated browser checks on the standard port, refreshed the ballot and city previews and documented the airport architecture, all 26 projects and extension rules. | Production build and 55 tests passed. Ran the nine browser scripts and 16 scripted four-shift trials. |
 | 2026-12-29 (world rewrite) | Replaced the district templates with a city grown from its river, old town, avenues and motorway. Merged runways, taxiways and turns into one smooth paved surface. Replaced rectangular acquisitions with a polygon survey that realigns roads. Varied the starting airfield by seed. Added shadows, pitched roofs, ponds, car parks and an elevated motorway. Added Airport boulevard and Convention center. | See the results and limits below. Older rows describe the systems this replaced. |
 | 2026-12-29 (roads) | Rebuilt main roads as straights joined by constant-radius curves. Added roundabouts, green triangles, signals with turn lanes and crossings, and folded motorway ramps. Expansions now relocate roads in long straights between junctions and leave stubs of the old road. Cars drive around roundabouts and turn at T junctions. | Four new road tests cover alignment, junction variety, connected branches and traffic paths. |
+| 2026-12-29 (source) | Moved the source into folders by responsibility, split the largest modules, removed circular imports and formatted everything. Straightened small jogs in the airport fence. | 90 tests, the build and all nine browser scripts passed after the moves and again after the splits. |
 
 ## Verification and limits
 
@@ -65,7 +66,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 
 ### Next maintenance step · Organize the source
 
-- [ ] Move the root-level modules, tests and browser scripts into folders by responsibility, such as simulation, airport, city, rendering, interface and checks. Do it as one behavior-preserving change after the world rewrite is committed, so moves and rewrites stay separate in history. Split the largest files along those lines and keep every check passing.
+- [ ] Split `src/ui/main.js`, which still mixes the connection, map pins, route drawing and panels around shared state. Then break up the long functions in `src/game/game.js` and `src/airport/layout.js`.
 
 ### 1 · Make ground conflicts visible and recoverable
 

@@ -2,7 +2,7 @@ import { has } from '../airport/projects.js'
 
 export function rushWindow(s) {
   if (!has(s, 'convention')) return null
-  const start = 70 + (((s.seed * 11 + s.shift * 7) % 26 + 26) % 26)
+  const start = 70 + ((((s.seed * 11 + s.shift * 7) % 26) + 26) % 26)
   return { start, end: start - 30 }
 }
 export function rush(s) {

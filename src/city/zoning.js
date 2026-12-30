@@ -1,6 +1,26 @@
 import { add, mul, normal, dist, inside, overlap, dot } from '../geometry/geometry.js'
-import { random, smooth, align, crossings, chords, frame, tangent, lineDistance, resample } from '../geometry/curves.js'
-import { union, difference, intersect, offset, stroke, pieces, area, centroid, clean } from '../geometry/shapes.js'
+import {
+  random,
+  smooth,
+  align,
+  crossings,
+  chords,
+  frame,
+  tangent,
+  lineDistance,
+  resample,
+} from '../geometry/curves.js'
+import {
+  union,
+  difference,
+  intersect,
+  offset,
+  stroke,
+  pieces,
+  area,
+  centroid,
+  clean,
+} from '../geometry/shapes.js'
 import { junctions, plot } from './roads.js'
 
 // The city is founded, not tiled. In order: a river, the old town at its
@@ -77,13 +97,17 @@ function survey(seed) {
   ])
   // Main street starts where the post road passes the old town.
   const gatehouse = nearest(post, core)
-  const main = road('main', [
-    gatehouse,
-    [gatehouse[0] + span(-0.4, 0.4), side * 11.4],
-    core,
-    [core[0] + span(-3, 3), side * 25],
-    [core[0] + span(-9, 9), side * (extent.z + 2)],
-  ], 2.6)
+  const main = road(
+    'main',
+    [
+      gatehouse,
+      [gatehouse[0] + span(-0.4, 0.4), side * 11.4],
+      core,
+      [core[0] + span(-3, 3), side * 25],
+      [core[0] + span(-9, 9), side * (extent.z + 2)],
+    ],
+    2.6,
+  )
   core = nearest(main, core)
   road('mill', [
     core,
@@ -146,7 +170,11 @@ function interchanges(highway, roads, r) {
   const ramps = [],
     sites = []
   for (const road of roads) {
-    if (road.kind !== 'avenue' || !['west', 'field', 'post', 'eastway', 'quay', 'chapel', 'main'].includes(road.id)) continue
+    if (
+      road.kind !== 'avenue' ||
+      !['west', 'field', 'post', 'eastway', 'quay', 'chapel', 'main'].includes(road.id)
+    )
+      continue
     for (const { at, i, j } of crossings(highway, road.path)) {
       const h = tangent(highway, i),
         a = tangent(road.path, j)
@@ -159,7 +187,7 @@ function interchanges(highway, roads, r) {
           // The end lies on the main road, wherever that has got to by then.
           const landing = (v) => add(at, mul(a, v / Math.abs(dot(a, off))))
           const sign = Math.sign(dot(a, off)) * across
-          if (folded === (along + 1) + (across + 1) / 2) {
+          if (folded === along + 1 + (across + 1) / 2) {
             const rim = Array.from({ length: 13 }, (_, k) => (Math.PI * k) / 12 - Math.PI / 2)
             ramps.push([
               spot(along * 1.6, sign * 0.72),
@@ -168,7 +196,16 @@ function interchanges(highway, roads, r) {
             ])
           } else
             ramps.push(
-              align([spot(along * 7, sign * 0.72), spot(along * 5.4, sign * 0.8), spot(along * 2.1, sign * 2.2), landing(across * 2.4)], 2.4, 0.4),
+              align(
+                [
+                  spot(along * 7, sign * 0.72),
+                  spot(along * 5.4, sign * 0.8),
+                  spot(along * 2.1, sign * 2.2),
+                  landing(across * 2.4),
+                ],
+                2.4,
+                0.4,
+              ),
             )
         }
       sites.push(at)
@@ -210,7 +247,14 @@ function subdivide(region, district, r, leaves, streets, depth = 0) {
       const p = add(cut, mul(dir, -far)),
         q = add(cut, mul(dir, far)),
         deep = mul(along, sign * far)
-      subdivide(intersect(part, union([[p, q, add(q, deep), add(p, deep)]])), district, r, leaves, streets, depth + 1)
+      subdivide(
+        intersect(part, union([[p, q, add(q, deep), add(p, deep)]])),
+        district,
+        r,
+        leaves,
+        streets,
+        depth + 1,
+      )
     }
   }
 }
@@ -222,7 +266,10 @@ function found(seed) {
   // Two sites are promised to future deals. They keep their shape until then.
   const tilt = span(-0.12, 0.12)
   const turned = (points, [x, z]) =>
-    points.map(([a, b]) => [x + (a - x) * Math.cos(tilt) - (b - z) * Math.sin(tilt), z + (a - x) * Math.sin(tilt) + (b - z) * Math.cos(tilt)])
+    points.map(([a, b]) => [
+      x + (a - x) * Math.cos(tilt) - (b - z) * Math.sin(tilt),
+      z + (a - x) * Math.sin(tilt) + (b - z) * Math.cos(tilt),
+    ])
   const reserved = {
     casino: turned(quad(-21.2, side * 10 - 1.8, -16.9, side * 10 + 1.8), [-19, side * 10]),
     garden: turned(quad(-24.1, -2.4, -17.9, 3.7), [-21, 0.65]),
@@ -257,7 +304,13 @@ function found(seed) {
   }
   const open = difference(
     [quad(-extent.x, -extent.z, extent.x, extent.z)],
-    union(row.river, row.highway, row.avenues, offset([reserved.casino], 0.24, 'miter'), offset([reserved.garden], 0.05, 'miter')),
+    union(
+      row.river,
+      row.highway,
+      row.avenues,
+      offset([reserved.casino], 0.24, 'miter'),
+      offset([reserved.garden], 0.05, 'miter'),
+    ),
   )
   const leaves = [],
     streets = [],
@@ -307,20 +360,23 @@ function found(seed) {
     }
     settle('b' + i, inset, use)
   })
-  const nearest = (p, test) =>
-    blocks.filter(test).sort((a, b) => dist(a.center, p) - dist(b.center, p))[0]
+  const nearest = (p, test) => blocks.filter(test).sort((a, b) => dist(a.center, p) - dist(b.center, p))[0]
   const plaza = nearest(core, (b) => ['core', 'mixed'].includes(b.use) && b.area > 5)
   if (plaza) plaza.use = 'square'
-  const common = nearest([riverX(-side * 13), -side * 13], (b) => ['suburb', 'terrace', 'mixed'].includes(b.use) && b.area > 14)
+  const common = nearest(
+    [riverX(-side * 13), -side * 13],
+    (b) => ['suburb', 'terrace', 'mixed'].includes(b.use) && b.area > 14,
+  )
   if (common) common.use = 'park'
   const yard = nearest([14.4, 3.5], (b) => b.use === 'freight' && b.area > 4)
   if (yard) yard.use = 'yard'
-  const hall = nearest([core[0] - 5, side * 15], (b) => ['mixed', 'terrace', 'core'].includes(b.use) && b.area > 9)
+  const hall = nearest(
+    [core[0] - 5, side * 15],
+    (b) => ['mixed', 'terrace', 'core'].includes(b.use) && b.area > 9,
+  )
   if (hall) hall.landmark = 'fairground'
   // Traffic runs both ways along the through roads and around the blocks.
-  const loops = leaves
-    .filter((leaf) => area(leaf) > 8)
-    .map((leaf) => resample(leaf[0], 0.7, true))
+  const loops = leaves.filter((leaf) => area(leaf) > 8).map((leaf) => resample(leaf[0], 0.7, true))
   const through = (path) => [...path, ...path.slice().reverse()]
   return {
     ...base,
@@ -331,7 +387,12 @@ function found(seed) {
     blocks,
     streets: [
       ...roads,
-      ...streets.map((ends, i) => ({ id: 's' + i, kind: 'street', width: roadWidth.street, path: ends.length > 2 ? ends : resample(ends, 0.8) })),
+      ...streets.map((ends, i) => ({
+        id: 's' + i,
+        kind: 'street',
+        width: roadWidth.street,
+        path: ends.length > 2 ? ends : resample(ends, 0.8),
+      })),
     ],
     loops,
     through,
@@ -345,7 +406,18 @@ const redevelopment = {
   cargo: { block: (b) => b.use === 'yard', use: 'depot' },
   convention: { block: (b) => b.landmark === 'fairground', use: 'convention' },
 }
-const height = { core: 3.9, mixed: 1.68, casino: 4.1, quay: 1.3, freight: 1, depot: 1, terrace: 0.88, suburb: 0.83, estates: 1, convention: 1.6 }
+const height = {
+  core: 3.9,
+  mixed: 1.68,
+  casino: 4.1,
+  quay: 1.3,
+  freight: 1,
+  depot: 1,
+  terrace: 0.88,
+  suburb: 0.83,
+  estates: 1,
+  convention: 1.6,
+}
 const cities = new Map()
 function remember(map, limit, key, make) {
   if (!map.has(key)) {

@@ -42,6 +42,21 @@ Rooms live in memory. A dropped connection reserves the seat for 45 seconds and 
 
 [Low graphics](http://localhost:5173/?graphics=low) reduces rendering resolution and disables antialiasing. Add `?stats` or `&stats` to inspect draw calls, triangles and ambient vehicles.
 
+## Find your way around
+
+| Folder | Contents |
+| --- | --- |
+| `src/geometry` | Points, curves and polygon operations |
+| `src/city` | River, roads, blocks, lots, airport land and road relocation |
+| `src/airport` | Projects, airfield layout, taxiways and the combined plan |
+| `src/game` | Rules, scoring, movement and flight paths |
+| `src/render` | The 3D scene |
+| `src/ui` | Page, workshop, map overlays and vote cards |
+| `server` | Web server and rooms |
+| `tests` | Unit tests, capacity trials and browser checks |
+
+Each source folder imports only from those above it. `npm run format` applies the shared code style.
+
 ## Verify
 
 - `npm test` runs the simulation, layout, room and network tests.

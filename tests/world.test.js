@@ -35,10 +35,15 @@ const getMaster = (seed, mode) => {
 }
 
 const bboxOf = (ring) => {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  let x0 = Infinity,
+    x1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity
   for (const [x, z] of ring) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x)
-    z0 = Math.min(z0, z); z1 = Math.max(z1, z)
+    x0 = Math.min(x0, x)
+    x1 = Math.max(x1, x)
+    z0 = Math.min(z0, z)
+    z1 = Math.max(z1, z)
   }
   return [x0, z0, x1, z1]
 }
@@ -46,7 +51,9 @@ const bboxOfRegion = (region) => {
   let box = null
   for (const ring of region) {
     const b = bboxOf(ring)
-    box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b
+    box = box
+      ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])]
+      : b
   }
   return box
 }
@@ -69,12 +76,24 @@ test('1 determinism: planCity(seed) is identical after 70 other seeds evict it',
   assert.notStrictEqual(
     second,
     first,
-    fmt(target, mode, 'planCity', first.blocks[0]?.center, 'second call returned the cached object instead of a rebuilt city'),
+    fmt(
+      target,
+      mode,
+      'planCity',
+      first.blocks[0]?.center,
+      'second call returned the cached object instead of a rebuilt city',
+    ),
   )
   assert.equal(
     snapshot(second),
     before,
-    fmt(target, mode, 'planCity', first.blocks[0]?.center, 'recomputed blocks/streets differ from the first generation'),
+    fmt(
+      target,
+      mode,
+      'planCity',
+      first.blocks[0]?.center,
+      'recomputed blocks/streets differ from the first generation',
+    ),
   )
 })
 
@@ -86,7 +105,13 @@ test('2 blocks do not overlap: union area equals the sum of block areas within 0
     const sum = city.blocks.reduce((total, b) => total + b.area, 0)
     assert.ok(
       Math.abs(unionArea - sum) <= 0.005 * sum,
-      fmt(seed, 'planCity', 'blocks-union', city.blocks[0]?.center, `union=${unionArea} sum=${sum} relDiff=${Math.abs(unionArea - sum) / sum}`),
+      fmt(
+        seed,
+        'planCity',
+        'blocks-union',
+        city.blocks[0]?.center,
+        `union=${unionArea} sum=${sum} relDiff=${Math.abs(unionArea - sum) / sum}`,
+      ),
     )
   }
 })
@@ -101,11 +126,17 @@ test('3 no block overlaps the river or the motorway corridor by more than 0.01 a
       const box = bboxOfRegion(region)
       if (riverBox && bboxesOverlap(box, riverBox)) {
         const overlapArea = area(intersect(region, city.row.river))
-        assert.ok(overlapArea <= 0.01, fmt(seed, 'planCity', block.id, block.center, `riverOverlap=${overlapArea}`))
+        assert.ok(
+          overlapArea <= 0.01,
+          fmt(seed, 'planCity', block.id, block.center, `riverOverlap=${overlapArea}`),
+        )
       }
       if (highwayBox && bboxesOverlap(box, highwayBox)) {
         const overlapArea = area(intersect(region, city.row.highway))
-        assert.ok(overlapArea <= 0.01, fmt(seed, 'planCity', block.id, block.center, `highwayOverlap=${overlapArea}`))
+        assert.ok(
+          overlapArea <= 0.01,
+          fmt(seed, 'planCity', block.id, block.center, `highwayOverlap=${overlapArea}`),
+        )
       }
     }
   }
@@ -122,7 +153,10 @@ test('4 every lot lies inside its own block and lots in a block do not overlap b
           assert.ok(contains(region, p), fmt(seed, 'planCity', lot.id, p, 'lot vertex outside its block'))
         }
         const outsideArea = area(difference([lot.polygon], region))
-        assert.ok(outsideArea <= 0.01, fmt(seed, 'planCity', lot.id, lot.at, `outsideBlockArea=${outsideArea}`))
+        assert.ok(
+          outsideArea <= 0.01,
+          fmt(seed, 'planCity', lot.id, lot.at, `outsideBlockArea=${outsideArea}`),
+        )
       }
       for (let i = 0; i < lots.length; i++) {
         for (let j = i + 1; j < lots.length; j++) {
@@ -132,7 +166,13 @@ test('4 every lot lies inside its own block and lots in a block do not overlap b
           const overlapArea = area(intersect([a], [b]))
           assert.ok(
             overlapArea <= 0.005,
-            fmt(seed, 'planCity', `${lots[i].id} vs ${lots[j].id}`, lots[i].at, `lotOverlap=${overlapArea} otherAt=${JSON.stringify(lots[j].at)}`),
+            fmt(
+              seed,
+              'planCity',
+              `${lots[i].id} vs ${lots[j].id}`,
+              lots[i].at,
+              `lotOverlap=${overlapArea} otherAt=${JSON.stringify(lots[j].at)}`,
+            ),
           )
         }
       }
@@ -147,7 +187,13 @@ test('5 every retained building is clear of the footprint and of master.works', 
       for (const building of master.buildings) {
         assert.ok(
           !master.footprint.intersects(building.plot.polygon),
-          fmt(seed, mode, building.plot.id, building.plot.at, 'retained building inside the airport footprint'),
+          fmt(
+            seed,
+            mode,
+            building.plot.id,
+            building.plot.at,
+            'retained building inside the airport footprint',
+          ),
         )
         if (master.works) {
           assert.ok(
@@ -166,18 +212,33 @@ test('6 footprint covers runways, terminals, facilities and stand centres, is on
       const master = getMaster(seed, mode)
       const anchor = master.footprint.region[0]?.[0] ?? [0, 0.65]
       for (const runway of master.plan.runways) {
-        assert.ok(master.footprint.covers(runway.polygon), fmt(seed, mode, runway.id, runway.a, 'runway polygon not covered by the footprint'))
+        assert.ok(
+          master.footprint.covers(runway.polygon),
+          fmt(seed, mode, runway.id, runway.a, 'runway polygon not covered by the footprint'),
+        )
       }
       for (const building of [...master.plan.terminals, ...master.plan.facilities]) {
-        assert.ok(master.footprint.covers(building.polygon), fmt(seed, mode, building.id, building.at, 'terminal/facility polygon not covered by the footprint'))
+        assert.ok(
+          master.footprint.covers(building.polygon),
+          fmt(seed, mode, building.id, building.at, 'terminal/facility polygon not covered by the footprint'),
+        )
       }
       for (const stand of master.plan.stands) {
-        assert.ok(master.footprint.owns(stand.at), fmt(seed, mode, stand.id, stand.at, 'stand centre outside the footprint'))
+        assert.ok(
+          master.footprint.owns(stand.at),
+          fmt(seed, mode, stand.id, stand.at, 'stand centre outside the footprint'),
+        )
       }
       assert.equal(
         pieces(master.footprint.region).length,
         1,
-        fmt(seed, mode, 'footprint', anchor, `footprint pieces=${pieces(master.footprint.region).length} area=${master.footprint.area}`),
+        fmt(
+          seed,
+          mode,
+          'footprint',
+          anchor,
+          `footprint pieces=${pieces(master.footprint.region).length} area=${master.footprint.area}`,
+        ),
       )
       const keepOverlap = area(intersect(master.footprint.region, master.city.keep))
       assert.ok(keepOverlap <= 0.01, fmt(seed, mode, 'keep', anchor, `footprint/keep overlap=${keepOverlap}`))
@@ -195,14 +256,27 @@ test('7 footprint area is at most twice the airport requirements', () => {
       const ratio = master.footprint.area / reqArea
       if (ratio > worstRatio) {
         worstRatio = ratio
-        worst = { seed, mode, ratio, footprint: master.footprint.area, reqArea, anchor: master.footprint.region[0]?.[0] ?? [0, 0.65] }
+        worst = {
+          seed,
+          mode,
+          ratio,
+          footprint: master.footprint.area,
+          reqArea,
+          anchor: master.footprint.region[0]?.[0] ?? [0, 0.65],
+        }
       }
     }
   }
   // The starter keeps the generous field it was founded on, so it sits highest.
   assert.ok(
     worstRatio <= 2,
-    fmt(worst.seed, worst.mode, 'footprint', worst.anchor, `worst ratio=${worstRatio} footprint=${worst.footprint} requirements=${worst.reqArea}`),
+    fmt(
+      worst.seed,
+      worst.mode,
+      'footprint',
+      worst.anchor,
+      `worst ratio=${worstRatio} footprint=${worst.footprint} requirements=${worst.reqArea}`,
+    ),
   )
 })
 
@@ -214,7 +288,16 @@ test('8 avenues are finely spaced, stay out of the footprint unless tunnelled, a
         if (street.kind !== 'avenue') continue
         for (let i = 1; i < street.path.length; i++) {
           const gap = dist(street.path[i], street.path[i - 1])
-          assert.ok(gap <= 1.6, fmt(seed, mode, street.id, street.path[i], `consecutive gap=${gap} from=${JSON.stringify(street.path[i - 1])}`))
+          assert.ok(
+            gap <= 1.6,
+            fmt(
+              seed,
+              mode,
+              street.id,
+              street.path[i],
+              `consecutive gap=${gap} from=${JSON.stringify(street.path[i - 1])}`,
+            ),
+          )
         }
         for (const p of street.path) {
           if (!master.footprint.owns(p)) continue
@@ -226,14 +309,23 @@ test('8 avenues are finely spaced, stay out of the footprint unless tunnelled, a
           }
           assert.ok(
             master.tunnels.length > 0 && best <= 0.05,
-            fmt(seed, mode, street.id, p, `inside footprint without a matching tunnel; nearest tunnel distance=${best} tunnels=${master.tunnels.length}`),
+            fmt(
+              seed,
+              mode,
+              street.id,
+              p,
+              `inside footprint without a matching tunnel; nearest tunnel distance=${best} tunnels=${master.tunnels.length}`,
+            ),
           )
         }
       }
       for (const detour of master.detours) {
         for (const p of detour.points) {
           const riverDistance = lineDistance(p, master.city.river)
-          assert.ok(riverDistance >= 2.4, fmt(seed, mode, detour.id, p, `detour river distance=${riverDistance}`))
+          assert.ok(
+            riverDistance >= 2.4,
+            fmt(seed, mode, detour.id, p, `detour river distance=${riverDistance}`),
+          )
         }
       }
     }
@@ -254,7 +346,10 @@ test('9 realigned avenues keep the same first and last point when both ends lie 
         if (!outsideMap(first) || !outsideMap(last)) continue
         const realigned = byId.get(original.id)
         if (!realigned) continue
-        assert.ok(dist(realigned.path[0], first) <= 0.7, fmt(seed, mode, original.id, first, `first point moved by ${dist(realigned.path[0], first)}`))
+        assert.ok(
+          dist(realigned.path[0], first) <= 0.7,
+          fmt(seed, mode, original.id, first, `first point moved by ${dist(realigned.path[0], first)}`),
+        )
         assert.ok(
           dist(realigned.path.at(-1), last) <= 0.7,
           fmt(seed, mode, original.id, last, `last point moved by ${dist(realigned.path.at(-1), last)}`),
@@ -271,7 +366,10 @@ test('10 pavement: taxi and strips do not overlap by more than 0.01 and their un
       const pv = pavement(master.plan)
       const anchor = pv.strips[0]?.[0] ?? [0, 0]
       const overlapArea = area(intersect(pv.taxi, pv.strips))
-      assert.ok(overlapArea <= 0.01, fmt(seed, mode, 'pavement', anchor, `taxi/strips overlap=${overlapArea}`))
+      assert.ok(
+        overlapArea <= 0.01,
+        fmt(seed, mode, 'pavement', anchor, `taxi/strips overlap=${overlapArea}`),
+      )
       assert.equal(
         pieces(union(pv.taxi, pv.strips)).length,
         1,

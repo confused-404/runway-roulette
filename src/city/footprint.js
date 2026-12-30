@@ -30,11 +30,13 @@ export function makeFootprint(region) {
   }
   // Clip an edge to the land as intervals along it.
   function clip(a, b) {
-    if (apart(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) return []
+    if (apart(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])))
+      return []
     const d = sub(b, a),
       size = dot(d, d) || 1
     const cuts = [0, 1]
-    for (const [u, v] of border) for (const p of intersections(a, b, u, v)) cuts.push(dot(sub(p, a), d) / size)
+    for (const [u, v] of border)
+      for (const p of intersections(a, b, u, v)) cuts.push(dot(sub(p, a), d) / size)
     cuts.sort((x, y) => x - y)
     const result = []
     for (let i = 1; i < cuts.length; i++) {
@@ -55,7 +57,8 @@ export function makeFootprint(region) {
       z1 = Math.max(z1, z)
     }
     if (apart(x0, z0, x1, z1)) return false
-    if (polygon.some((p) => contains(region, p)) || region.some((ring) => inside(ring[0], polygon))) return true
+    if (polygon.some((p) => contains(region, p)) || region.some((ring) => inside(ring[0], polygon)))
+      return true
     return polygon.some((p, i) => {
       const q = polygon[(i + 1) % polygon.length]
       return border.some(([u, v]) => intersections(p, q, u, v).length)
