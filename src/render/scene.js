@@ -9,6 +9,10 @@ const lowGraphics = new URLSearchParams(location.search).get('graphics') === 'lo
 const renderer = new T.WebGLRenderer({ antialias: !lowGraphics, canvas: document.querySelector('#world') })
 import { airfield, standBy } from '../airport/airfield.js'
 import { buildCity } from './city-model.js'
+import { stormCloud } from './storm.js'
+import { oddities } from './oddities.js'
+import { serviceRoads } from './roads.js'
+import { hasEvent } from '../game/effects.js'
 import { traffic } from './traffic.js'
 renderer.setPixelRatio(lowGraphics ? 0.75 : Math.min(devicePixelRatio, 1.5))
 // Each city is surveyed on its own bearing. Turning the view a few degrees
@@ -38,7 +42,10 @@ renderer.shadowMap.type = T.PCFShadowMap
 renderer.shadowMap.autoUpdate = false
 scene.add(sun, new T.HemisphereLight(0xfffaff, 0x93a1c7, 1.85))
 const animateTraffic = traffic(scene),
-  animateRamp = rampAnimation(scene)
+  animateRamp = rampAnimation(scene),
+  animateStorm = stormCloud(scene),
+  animateOddities = oddities(scene),
+  paintRoads = serviceRoads(scene)
 let cityKey, disposeCity
 const pi = Math.PI,
   white = 0xfff9e7,
@@ -121,13 +128,14 @@ export function screen(x, z, y = 0) {
   point.set(x, y, z).project(camera)
   return [((point.x + 1) * innerWidth) / 2, ((1 - point.y) * innerHeight) / 2]
 }
-export function ground(x, y) {
+// The point at a given height under a place on the screen.
+export function ground(x, y, height = 0) {
   point.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0).unproject(camera)
-  const drop = point.y * 0.3
+  const drop = (point.y - height) * 0.3
   return [point.x - drop * Math.sin(bearing), point.z - drop * Math.cos(bearing)]
 }
 import { types } from '../game/game.js'
-import { position, maxFlights } from '../game/flight.js'
+import { position, rollingWay, maxFlights } from '../game/flight.js'
 function airplane(color, cargo = false) {
   const g = new T.Group()
   ball(g, white, 0, 0, 0, 1.39, 0.46, 0.45, 2)
@@ -157,6 +165,8 @@ function airplane(color, cargo = false) {
   batch(g)
   return g
 }
+// Sizes are exaggerated so that a heavy never passes for a jet.
+const bulk = [1, 0.82, 1, 0.8, 1.42]
 // Reuse the merged model and materials on later arrivals of the same type.
 const models = new Map()
 const fleet = new Map()
@@ -260,6 +270,9 @@ export function render(planes, selected, now, label, s = { seed: 5, deal: '' }) 
     }
   }
   animateTraffic(now)
+  animateStorm(s, now)
+  animateOddities(s, now)
+  paintRoads(s)
   animateRamp(s, planes, plan, now)
   shadows.forEach((m) => (m.visible = false))
   const frames = previousFrame === undefined ? 1 : (now - previousFrame) * 60
@@ -271,9 +284,10 @@ export function render(planes, selected, now, label, s = { seed: 5, deal: '' }) 
     }
   ring.visible = false
 
+  const scale = (hasEvent(s, 'toys') ? 0.5 : 1) * (hasEvent(s, 'inflated') ? 1.65 : 1)
   for (const p of planes) {
     const target = position(p),
-      air = ['Holding', 'Inbound'].includes(p.state)
+      air = ['Holding', 'Inbound', 'Flying'].includes(p.state)
     let g = fleet.get(p.id)
     const created = !g
     if (!g) {
@@ -288,33 +302,25 @@ export function render(planes, selected, now, label, s = { seed: 5, deal: '' }) 
     const pos = new T.Vector3(...target)
     let angle = g.rotation.y
     if (air) {
-      pos.y += 0.12 * Math.sin(now * 2 + p.slot)
+      const sway = hasEvent(s, 'moon') ? 5 : 1
+      pos.y += 0.12 * sway * Math.sin((now * 2) / Math.sqrt(sway) + p.slot)
       g.rotation.z = 0.045 * Math.sin(now * 2 + p.slot)
-      const a = p.age * 0.47 + p.slot
-      angle = Math.atan2(4.7 * Math.sin(a), 6.2 * Math.cos(a))
-    } else {
-      const next = position({ ...p, age: p.age + 0.01 })
-      const stand = p.gate && standBy(plan, p.gate)
-      if (
-        stand &&
-        (p.state === 'At gate' ||
-          (p.state === 'Departing' && Math.hypot(stand.at[0] - pos.x, stand.at[1] - pos.z) < 0.8))
-      ) {
+    } else g.rotation.z = 0
+    {
+      const next = position(p, 0.05),
+        stand = p.gate && standBy(plan, p.gate),
+        way = p.state === 'Taxiing' && rollingWay(p)
+      if (stand && p.state === 'At gate')
         angle = Math.atan2(stand.join[1] - stand.at[1], stand.at[0] - stand.join[0])
-      } else if (Math.abs(next[0] - target[0]) + Math.abs(next[2] - target[2]) > 0.001)
+      else if (way) angle = Math.atan2(-way[1], way[0])
+      else if (Math.abs(next[0] - target[0]) + Math.abs(next[2] - target[2]) > 0.001)
         angle = Math.atan2(target[2] - next[2], next[0] - target[0])
-      else if (p.state === 'Departing' && p.wait && p.padIndex > 0) {
-        const entry = p.track[p.padIndex - 1],
-          pad = p.track[p.padIndex]
-        angle = Math.atan2(entry[1] - pad[1], pad[0] - entry[0])
-      }
-      g.rotation.z = 0
     }
     if (created) g.rotation.y = angle
     g.rotation.y +=
       (1 - 0.86 ** frames) * Math.atan2(Math.sin(angle - g.rotation.y), Math.cos(angle - g.rotation.y))
     g.position.lerp(pos, 1 - 0.76 ** frames)
-    const size = Math.min(1, 0.52 + Math.max(0, pos.y - 0.4) * 0.24) * (p.kind === 4 ? 1.16 : 1)
+    const size = Math.min(1, 0.52 + Math.max(0, pos.y - 0.4) * 0.24) * bulk[p.kind] * scale
     g.scale.setScalar(size * 0.69)
     const sh = shadows[p.slot]
     sh.visible = true

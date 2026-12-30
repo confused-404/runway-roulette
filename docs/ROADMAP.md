@@ -1,25 +1,26 @@
 # Runway Roulette · Development ledger
 
-Updated 2026-12-29 · Playable desktop prototype for private games with friends · Public release is a distant, low priority
+Updated 2026-12-30 · Playable desktop prototype for private games with friends · Public release is a distant, low priority
 
-[Original game direction and event library](DESIGN.md) · [Airport architecture and project catalog](AIRPORT.md) · [Controls and verification commands](../README.md)
+[Original game direction and event library](DESIGN.md) · [Gameplay plan, numbers and reasons](GAMEPLAY.md) · [Airport architecture and project catalog](AIRPORT.md) · [Controls and verification commands](../README.md)
 
 ## Game direction
 
-An online party game for 1–5 friends per room on laptops and desktops. Phones and tablets are out of scope. Each group runs a separate airport. Everyone sees the same mostly overhead metropolitan airport through their own browser and controls their own camera. Solo play uses the same rules. Keep every job accessible to everyone. Difficulty should come from shared equipment, traffic and decisions players made together.
+An online party game for 1–5 friends per room on laptops and desktops. Phones and tablets are out of scope. Each group runs a separate airport. Everyone sees the same mostly overhead metropolitan airport through their own browser and controls their own camera. Each player has one job that changes every shift, and alone one player does them all. Difficulty should come from traffic, from jobs that depend on each other and from decisions players made together.
 
 ## Current build
 
 | Area | Playable today | Next test or limitation |
 | --- | --- | --- |
-| Rooms | Independent rooms with six-character codes, invitation links, visible crew pointers, selected callsigns, handoff, shared pause and restart. Brief disconnects reserve the seat for 45 seconds and release assigned flights. | Test real internet loss, stale sockets and five people on different networks. |
-| Simulation | The server advances each room at 10 Hz. Two or four 120-second shifts share jobs, aircraft, score and lives. Demand depends on crew and runway capacity. Three or four opening aircraft can grow to five through eight active flights. | Measure human workload and explain delays in the recap. |
+| Rooms | Independent rooms with six-character codes, invitation links, a lobby with names and a ready button, visible crew pointers, selected callsigns, shared pause and restart. Brief disconnects reserve the seat for 45 seconds and open the job to the others. | Test real internet loss, stale sockets and five people on different networks. |
+| Simulation | The server advances each room at 10 Hz. The default game is endless: 75-second shifts get harder until three lives are gone, with a bonus life every fifth shift. Two- and four-shift games remain in the workshop. Demand depends on the shift, crew and runway capacity. Strains start before shift 1 and one-shift events before shift 2. Three or four opening aircraft can grow to sixteen active flights. | Playtest the difficulty curve. The numbers come from scripted play. |
 | Workshop | Seven starting layouts plus a generator. Compare airfield, land and airspace, add projects, remove dependents, undo, copy a plan or create a room. | Support more orientations, new survey areas and phased construction. |
 | Airport | Extend or connect terminals, survey T4, refit gates, add remote stands, freight aprons, fuel service, winter treatment, taxi bypasses and parallel or crossing strips. Reverse direction or close a lane. | Expand the current modular construction system and test new seeds at every mutation. |
-| Air and ground | Draw a smoothed approach, choose a runway, preview a gate, trace either taxi leg or use automatic routing. Timed crossings, wake and pad occupancy can block clearances. Go around, hold or divert. | Add hold-short controls and airborne conflict warnings. |
-| Ramp | Shared baggage, pallet loaders, fuel and tug crews with animated vehicles, hoses, loading and spray. | **Progress bars are temporary.** Replace them with legible full service animations and independent vehicle paths. |
+| Air and ground | Arrivals enter from off screen with border arrows. Players draw every route by hand, in the air on a hexagonal grid and on the ground along the taxiways. Other traffic never blocks an order. Planes that touch in the air or on a runway crash, with a warning four seconds before. On the taxiways they block the way for ten seconds. Parked flights have departure times. Go around, circle, stop or divert. | Check whether crashes feel fair and drawing taxi routes stays fun. |
+| Jobs | Tower alone, then Air and Ground, Ramp, Arrivals and Departures, and Vehicles as players join. Dealt at random every shift. | Playtest every crew size. Ramp may have too little to do. |
+| Ramp | Bags, pallets, fuel and tug trucks on their own roads, driven by hand with five players, plus a rescue truck. Animated hoses, loading and spray. | **Progress bars are temporary.** Replace them with legible full service animations. |
 | City | Each seed grows a river, an old town, radial avenues, a motorway and neighborhoods subdivided to fit between them. The airport boundary follows its pavement, absorbs leftover blocks and pushes avenues around itself, with an underpass only where a detour would be unreasonable. A boulevard and a convention center change demand and income. New homes, a tower and neighborhood reports affect play. | Model road congestion, affected businesses and residents responding over several shifts. |
-| Board | 28 projects with prerequisites and exclusions. Up to three illustrated proposals show construction and city impacts. All present voting or 15 seconds ends the ballot. Leftmost wins a tie. | Show the consequences of each vote at shift end and balance choices through party tests. |
+| Board | 28 buildings with prerequisites and exclusions, plus 67 perks and 9 bargains in four rarities. Before each vote, one of 13 permanent strains gets worse and one of 35 one-shift events is drawn. Three cards per vote, at least one of them useful against the trouble. All present voting or 16 seconds ends the ballot. Leftmost wins a tie. | Computed facts, a countdown bar and a report on the last project are in. Balance choices through party tests. |
 | Desktop | Independent zoom, pan and reset, mouse and keyboard commands, crew panel, help, sound and map overlays. Batched 3D assets, altitude shadows, static shadows, 460 ambient cars, low graphics and live counters. | Profile real laptop GPUs and test legibility with eight flights and five pointers. |
 
 ## Session ledger
@@ -52,15 +53,20 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 | 2026-12-29 (roads) | Rebuilt main roads as straights joined by constant-radius curves. Added roundabouts, green triangles, signals with turn lanes and crossings, and folded motorway ramps. Expansions now relocate roads in long straights between junctions and leave stubs of the old road. Cars drive around roundabouts and turn at T junctions. | Four new road tests cover alignment, junction variety, connected branches and traffic paths. |
 | 2026-12-29 (source) | Moved the source into folders by responsibility, split the largest modules, removed circular imports and formatted everything. Straightened small jogs in the airport fence. | 90 tests, the build and all nine browser scripts passed after the moves and again after the splits. |
 | 2026-12-29 (interface) | Split the page script into the connection, shared session, status bar, aircraft tags, map pins, route drawing, pointers, panels and controls. | A recording of the page and its messages across 14 scripted situations matched exactly before and after. All tests and browser scripts passed. |
+| 2026-12-29 (hold short) | Lit occupied crossings on the pavement and added hold short, move up and release for ground flights. A holding departure gives up its gate. | Eighteen new tests cover two crossing aircraft, a runway reversal while holding, a disconnected controller and random play on four layouts. A longer random run of 500 games found no overlaps and no stuck flights. |
+| 2026-12-29 (gameplay) | Rebuilt the core loop after the first playtest: tile airspace with drawn landings and movable holds, off-screen arrivals, storms, departure times, an endless game with rising difficulty, size letters, clearer votes and 28 separate sounds. See [GAMEPLAY.md](GAMEPLAY.md). | 133 tests, the build and all ten browser scripts passed. In 70 random games no flight got stuck and planes in landing or holding stayed 1.2 units apart. Scripted endless games ended between shifts 5 and 12. Human balance remains open. |
+| 2026-12-30 (cards) | Votes now deal shuffled cards of four rarities: buildings, mods, relics and gambles, most of them permanent and stacking. Traffic worsens every shift without a limit, with emergencies from shift 4 and five kinds of twist. Added `npm run share` for a temporary public link. | Every card was played through by a script. 44 scripted endless games ended between shifts 5 and 13. All 164 unit tests, all ten browser scripts and 16 of 16 capacity trials passed. Human balance remains open. |
+| 2026-12-30 (trouble) | Rebuilt the cards. Points are gone. Each shift draws one permanent strain and one strange event, then the crew votes on a good card. Added written rules for combining and repeating cards, and diversions as a resource. | Every card was played through by a script, and nine scripted endless games ended between shifts 10 and 30. All 161 unit tests, all ten browser scripts and 16 of 16 capacity trials passed. Human balance remains open. |
+| 2026-12-30 (jobs) | Everything is routed by hand and planes can crash. One job per player for crews of one to five, dealt anew every shift, with trucks to drive at five. Added a lobby with names, shorter shifts and earlier trouble. Automatic routes, reservations and hold short are gone. | All unit tests, all ten browser scripts and 16 of 16 capacity trials passed. A script played with the real mouse in crews of one, three, four and five. Scripted endless games with five ended between shifts 10 and 33, and smaller crews lasted to shift 17 or longer. No human has played this version yet. |
 
 ## Verification and limits
 
-- `npm test` passed 90 tests, including property checks over ten seeds and five layouts: blocks and lots never overlap, the fence is one piece that covers every facility, realigned roads stay off the airfield and out of the river, and pavement is continuous. Coverage includes geometry, lot clearance, network connectivity, service capacity, movement conflicts, direction changes, wake, vote resolution, seats and separate rooms.
-- `npm run capacity` ran seed 21 across all eight workshop choices with one and five simulated controllers. All 16 trials reached the end of shift four with three lives. Peak concurrency reached eight. The scripted controller prioritizes urgent aircraft, so this verifies feasibility only.
-- All nine scripts behind `npm run e2e` and `npm run e2e:airports` passed in installed Chrome on Windows, against the development server. The ground script now checks which taxi link a route uses, since the camera bearing varies by seed. It also covers low graphics.
+- `npm test` passes, including property checks over ten seeds and five layouts: blocks and lots never overlap, the fence is one piece that covers every facility, realigned roads stay off the airfield and out of the river, and pavement is continuous. Coverage includes geometry, lot clearance, network connectivity, service capacity, collisions, jobs, trucks, direction changes, wake, vote resolution, seats and separate rooms.
+- `npm run capacity` ran seed 21 across all eight workshop choices with one and five simulated controllers. All 16 trials reached the end of shift four. The scripted controller prioritizes urgent aircraft, so this verifies feasibility only.
+- All ten scripts behind `npm run e2e` and `npm run e2e:airports` passed in installed Chrome on Windows, against the production build. The ground script now checks which taxi link a route uses, since the camera bearing varies by seed. It also covers low graphics.
 - The workshop used 7 draw calls and a live opening 14, with about 330,000–360,000 triangles and 460 ambient vehicles. On a Radeon 760M at 1920×1080, frame callbacks on Metro gateway stayed under 8 ms. That measures the main thread, not GPU time. Eight flights with five pointers has not been profiled.
 - A new city takes well under 0.25 seconds to generate and is then cached. One measured project change took 263 ms to rebuild, a visible hitch in the workshop and at a shift change.
-- The production JavaScript bundle is 814.3 kB minified and 227.3 kB gzipped. Vite flags the chunk size.
+- The production JavaScript bundle is about 848 kB minified and 242 kB gzipped, plus 28 short sound files. Vite flags the chunk size.
 - Rooms live in memory on one server. The last deliberate exit or final seat expiry removes the room. Anyone with the code can take a free seat. A local server is available for trusted play. Public access and remote playtesting remain pending.
 
 ## Roadmap
@@ -71,8 +77,7 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 
 ### 1 · Make ground conflicts visible and recoverable
 
-- [ ] Show an occupied crossing, its controller and the estimated release time on the pavement. Let a crew hold short or release a flight. Test two crossing aircraft, a late runway reversal and a disconnected controller.
-- [ ] Route a service vehicle across one live taxiway using the same reservations as aircraft. Give it a depot, route, return trip and safe wait location.
+- [x] Route service vehicles across live taxiways, with a depot and safe roads of their own.
 - [ ] Introduce dropped baggage and a dispatchable sweeper. Demonstrate a blocked exit, a delayed pushback, a gate shortage and a successful recovery without restarting.
 - [ ] Animate crews throwing bags, pallet and belt transfers, fuel coupling, spray coverage, tug attachment and pushback. Retire each temporary timer bar when the action and completion remain clear at normal zoom. Keep an accessible status readout.
 
@@ -82,17 +87,18 @@ An online party game for 1–5 friends per room on laptops and desktops. Phones 
 - [ ] Let votes reshape more of city life: transit, stadium events, commuter peaks, business districts and housing that follows access. Each should change demand, staffing or the usable airspace and appear in the streets.
 - [ ] Add grade transitions, alternate winter pads and phased works. Exercise random compatible project sequences in both runway directions with traffic in motion. Track route failures, clearance margins and stranded gates.
 - [ ] Show compensation and local sentiment across votes. Give a neighborhood a way to object to repeated overflights, then offer a mitigation such as a curfew, insulation or a revised flight path. Relate road queues to staffing and freight delays.
-- [ ] Add visual approach separation, wind shifts, storms, snow clearing, displaced thresholds and temporary runway closures. Warn before a conflict and keep at least one escape route.
+- [ ] Add wind shifts, snow clearing, displaced thresholds and temporary runway closures. Warn before a conflict and keep at least one escape route.
 
 ### 3 · Online reliability and performance
 
 - [ ] Profile frame-time percentiles, memory, render calls and network load at 1366×768 and 1920×1080 through several restarts. Target 60 fps at 1080p. Stress hundreds of independently moving service actors separately from ambient cars. Evaluate splitting the production bundle.
 - [ ] Add heartbeat timeouts and bounded room creation. Verify abrupt network loss during flight, a ballot and reconnect. Configure one HTTPS host with WebSocket upgrades at `/play` and test invitations across two networks.
-- [ ] Run simultaneous human parties of five and two. Confirm independent clocks, scores, votes, restarts and camera movement. Verify handoff, expired invitations, reconnect and the recap under latency.
+- [ ] Run simultaneous human parties of five and two. Confirm independent clocks, votes, restarts and camera movement. Verify expired invitations, reconnect and the recap under latency.
 
 ### 4 · Crew coordination and replayability
 
-- [ ] Show route editing intent, a ping and handoff acknowledgement. Try drag-to-dispatch vehicles, custom holding loops and optional Approach, Tower, Ramp and Ops overlays. Keep every action available to a solo player.
+- [ ] Tune the jobs in [GAMEPLAY.md](GAMEPLAY.md#7--one-job-each) after a playtest with each crew size.
+- [ ] Show route editing intent, and a ping. Keep every action available to a solo player.
 - [ ] Test keyboard alternatives, contrast, reduced motion and label placement with eight aircraft. Keep fuel, wake, work progress and closure information near the action.
 - [ ] Build sponsor pairs and incident chains from [the original briefs](DESIGN.md). Show how the winning plan affected delays, fines, diversions and completed flights in each shift recap.
 - [ ] Playtest with one, two, three and five controllers. Record idle time, avoidable failures, perceived fairness and whether players could explain what went wrong. Tune demand, holding fuel and project offers.

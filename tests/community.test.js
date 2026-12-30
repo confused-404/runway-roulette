@@ -1,19 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, command, tick } from '../src/game/game.js'
+import { fresh } from '../src/game/game.js'
 import { communityImpact, communityLabel, settleImpact } from '../src/game/community.js'
+import { alone, holding, lineTo, ok, until } from './helper.js'
 import { masterPlan } from '../src/airport/planning.js'
 
-test('a quiet jet approach pays the published bonus and has no reports', () => {
-  const s = fresh(1, ['parallel', 'council']),
-    p = s.planes[0]
-  const impact = communityImpact(s, p.kind, p.runway, false)
-  assert.equal(communityLabel(s, impact), '+20 quiet')
-  assert.equal(command(s, p.id, 'clear', 1), undefined)
-  for (let i = 0; i < 200; i++) tick(s, 0.1)
+test('a quiet jet approach counts as quiet and has no reports', () => {
+  const s = alone(1, ['parallel', 'council']),
+    p = holding(s, 'SK1', [5, 0], { kind: 0, fuel: 200 })
+  assert.equal(communityLabel(s, communityImpact(s, 0, '09', false)), 'Quiet')
+  ok(s, p, 'fly', lineTo(s, p))
+  until(s, () => p.state === 'Taxiing')
   assert.equal(s.stats.quiet, 1)
   assert.equal(s.stats.reports, 0)
-  assert.equal(s.score, 120)
+  assert.equal(s.diversions, 2)
   assert.equal(communityImpact(s, 1, '09', false), null)
 })
 test('complaints refer to a real exposed block and the third fine supersedes an estate permit', () => {
@@ -21,22 +21,23 @@ test('complaints refer to a real exposed block and the third fine supersedes an 
   const impact = communityImpact(s, 0, '09', false)
   assert.ok(masterPlan(s).exposedHomes.some((h) => h.blockId === impact.block))
   assert.ok(impact.permit)
-  assert.equal(settleImpact(s, impact).points, -40)
-  assert.equal(settleImpact(s, impact).points, -40)
-  assert.equal(communityLabel(s, impact), '−60 next')
-  assert.equal(settleImpact(s, impact).points, -60)
+  assert.equal(settleImpact(s, impact), ' · noise report 1/3')
+  assert.equal(settleImpact(s, impact), ' · noise report 2/3')
+  assert.equal(communityLabel(s, impact), '−1 diversion')
+  assert.equal(settleImpact(s, impact), ' · noise complaint: −1 diversion')
   assert.equal(s.stats.reports, 3)
-  assert.equal(s.stats.fines, 140)
+  assert.equal(s.stats.fines, 1)
+  assert.equal(s.diversions, 1)
   assert.equal(s.letters[impact.block], 3)
-  assert.equal(communityLabel(s, impact), '−40 noise')
+  assert.equal(communityLabel(s, impact), '0/3 reports')
 })
 test('an aborted landing creates no noise award or complaint', () => {
-  const s = fresh(11, ['parallel', 'council', 'estates'])
-  const p = s.planes[0]
-  command(s, p.id, 'clear', 1)
+  const s = alone(11, ['parallel', 'council', 'estates']),
+    p = holding(s, 'SK1', [5, 0], { kind: 0, fuel: 200 })
+  ok(s, p, 'fly', lineTo(s, p))
   assert.ok(p.impact.block)
-  command(s, p.id, 'wave', 1)
-  tick(s, 15)
+  ok(s, p, 'hold')
+  until(s, () => p.state === 'Holding')
   assert.equal(s.stats.quiet, 0)
   assert.equal(s.stats.reports, 0)
   assert.equal(s.stats.fines, 0)

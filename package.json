@@ -7,8 +7,9 @@
     "dev": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js production",
+    "share": "node server/share.js",
     "e2e": "node tests/browser/room.mjs",
-    "e2e:airports": "node tests/browser/workshop.mjs && node tests/browser/routes.mjs && node tests/browser/ground.mjs && node tests/browser/skyline.mjs && node tests/browser/gateway.mjs && node tests/browser/ramp.mjs && node tests/browser/districts.mjs && node tests/browser/reconnect.mjs",
+    "e2e:airports": "node tests/browser/workshop.mjs && node tests/browser/routes.mjs && node tests/browser/ground.mjs && node tests/browser/skyline.mjs && node tests/browser/gateway.mjs && node tests/browser/ramp.mjs && node tests/browser/districts.mjs && node tests/browser/reconnect.mjs && node tests/browser/crew.mjs",
     "format": "prettier --write \"src/**/*.{js,css}\" \"server/*.js\" \"tests/**/*.{js,mjs}\"",
     "capacity": "node tests/capacity.mjs"
   },

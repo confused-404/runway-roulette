@@ -1,17 +1,18 @@
 // Project IDs form the save format. Changes are additive and applied in a
-// canonical order, so distinct vote histories can produce the same plan.
+// canonical order, so distinct vote histories can produce the same plan. `tier`
+// sets how often the board proposes one, and common is the default.
 export const projects = {
   east: {
     name: 'East wing',
     group: 'Terminals',
-    benefit: 'Extend T1 with a wide stand E.',
+    benefit: 'Extend T1 with a wide gate E.',
     cost: 'Uses the crosswind runway site.',
     excludes: ['crosswind'],
   },
   north: {
     name: 'North satellite',
     group: 'Terminals',
-    benefit: 'Two new stands and a link to T1.',
+    benefit: 'Two new gates and a link to T1.',
     cost: 'Replaces city blocks. One west taxi throat.',
   },
   link: {
@@ -24,13 +25,13 @@ export const projects = {
   south: {
     name: 'South terminal',
     group: 'Terminals',
-    benefit: 'Two stands across the runway.',
+    benefit: 'Two gates across the runway.',
     cost: 'Taxiing aircraft must cross live pavement.',
   },
   pier: {
     name: 'South extension',
     group: 'Terminals',
-    benefit: 'Extend T3 to a third, wide stand.',
+    benefit: 'Extend T3 to a third, wide gate.',
     cost: 'Takes another parcel next to the airport.',
     needs: ['south'],
   },
@@ -42,6 +43,7 @@ export const projects = {
     needs: ['south'],
   },
   district: {
+    tier: 'uncommon',
     name: 'Outer terminal',
     group: 'Terminals',
     benefit: 'Build T4 on the lower-impact site with a passenger tunnel to T1.',
@@ -62,15 +64,17 @@ export const projects = {
     needs: ['district'],
   },
   cargo: {
+    tier: 'uncommon',
     name: 'MegaCargo',
     group: 'Terminals',
-    benefit: 'Cargo terminal, stand D and a freight depot. Heavies pay 200.',
+    benefit: 'Cargo terminal, gate D and a freight depot. Every 2nd freighter launched earns a diversion.',
     cost: 'Heavy wake blocks light traffic for 6s.',
   },
   sorting: {
+    tier: 'uncommon',
     name: 'Freight annex',
     group: 'Terminals',
-    benefit: 'Add cargo stand D2, a second loader and faster pallet sorting.',
+    benefit: 'Add cargo gate D2, a second loader and faster pallet sorting.',
     cost: 'Heavy jets arrive more often. The new apron is across 09.',
     needs: ['cargo'],
   },
@@ -81,16 +85,17 @@ export const projects = {
     cost: 'Closing wake lasts 6s.',
   },
   remote: {
-    name: 'West hardstands',
+    tier: 'uncommon',
+    name: 'West gates',
     group: 'Terminals',
-    benefit: 'Two remote stands for light and medium flights.',
+    benefit: 'Two remote gates for light and medium flights.',
     cost: 'Longer bus transfers slow baggage.',
   },
   express: {
     name: 'Express junction',
     group: 'Taxiways',
-    benefit: 'Add a midfield departure for launches from 5s.',
-    cost: 'Arrivals every 10s. Heavy jets need more pavement.',
+    benefit: 'Planes can take off from the middle of the field.',
+    cost: 'Arrivals come faster. Heavy jets need more pavement.',
   },
   bypass: {
     name: 'South bypass',
@@ -101,10 +106,11 @@ export const projects = {
   deice: {
     name: 'Winter station',
     group: 'Services',
-    benefit: 'A heated pad clears frost. +50 per treated launch.',
-    cost: 'Jet departures use the shared pad before takeoff.',
+    benefit: 'A heated pad clears frost. Departure clocks of M and L planes are 20s longer.',
+    cost: 'M and L planes use the shared pad before takeoff.',
   },
   maintenance: {
+    tier: 'uncommon',
     name: 'Service hangar',
     group: 'Services',
     benefit: 'Two fuel crews and a mobile repair base.',
@@ -137,47 +143,56 @@ export const projects = {
     excludes: ['east'],
   },
   westbound: {
+    tier: 'rare',
+    // A reversal helps nobody, so only the workshop offers it.
+    workshop: true,
     name: 'Westbound operations',
     group: 'Runways',
     benefit: 'Build opposite-end entries and bring flights in over the river.',
     cost: 'Reverse the active strips. Old taxi plans reset at the shift change.',
   },
   repave: {
+    tier: 'uncommon',
     name: 'Apron resurfacing',
     group: 'Taxiways',
-    benefit: 'The city pays 25 extra points for each landing.',
+    benefit: 'Fresh asphalt. Planes taxi 25% faster.',
     cost: 'The middle of Alpha closes. Route around the work site.',
     needs: ['bypass'],
   },
   casino: {
+    tier: 'uncommon',
     name: 'Casino tower',
     group: 'City',
-    benefit: 'City funding halves gate service times.',
-    cost: 'A new tower closes the downtown approach.',
+    benefit: 'Most gate jobs take 1.5s.',
+    cost: 'A tower blocks the airspace beside downtown.',
   },
   council: {
+    tier: 'uncommon',
     name: 'Quiet skies pact',
     group: 'City',
-    benefit: 'Earn 20 for each jet movement clear of residential lots.',
-    cost: 'Every third report from the same block costs 60. Check both ends of each runway.',
+    benefit: 'Every 5th quiet jet movement, clear of homes, earns a diversion.',
+    cost: 'Every third noise report from the same block costs a diversion. Check both ends of each runway.',
     needs: ['parallel'],
   },
   estates: {
+    tier: 'uncommon',
     name: 'Mayor’s garden homes',
     group: 'City',
-    benefit: 'Collect 350 points for a residential permit.',
-    cost: 'Loud jets over the new homes incur a noise fine.',
+    benefit: 'The city takes three flights off your hands: +3 diversions now.',
+    cost: 'Every third loud jet over the new homes costs a diversion.',
   },
   boulevard: {
+    tier: 'uncommon',
     name: 'Airport boulevard',
     group: 'City',
-    benefit: 'Widen the airport road. Launches earn 15 more from fuller flights.',
+    benefit: 'Widen the airport road. Departure clocks are 15s longer.',
     cost: 'Easier access brings arrivals about 12% sooner. Frontage lots are cleared.',
   },
   convention: {
+    tier: 'uncommon',
     name: 'Convention center',
     group: 'City',
-    benefit: 'Each shift has a 30s convention rush. Launches during it earn 40 extra.',
+    benefit: 'Each shift has a 25s convention rush. Every 2nd launch during it earns a diversion.',
     cost: 'Arrivals come nearly twice as fast during the rush.',
   },
 }
@@ -205,44 +220,3 @@ export function history(state) {
   return state.projects?.length ? state.projects : state.deal ? [state.deal] : []
 }
 export const has = (state, id) => history(state).includes(id)
-export function optionsFor(seed, ids, round = 1) {
-  const legal = projectIds.filter((id) => available(ids, id))
-  // A balanced draft keeps every meeting from being three interchangeable stands.
-  const choices = []
-  const groups = [
-    [
-      'north',
-      'south',
-      'cargo',
-      'east',
-      'remote',
-      'pier',
-      'wide',
-      'transfer',
-      'district',
-      'gallery',
-      'sorting',
-    ],
-    ['parallel', 'crosswind', 'long', 'stretch', 'westbound'],
-    [
-      'express',
-      'deice',
-      'casino',
-      'link',
-      'maintenance',
-      'estates',
-      'bypass',
-      'ring',
-      'repave',
-      'council',
-      'boulevard',
-      'convention',
-    ],
-  ]
-  for (const [index, group] of groups.entries()) {
-    const pool = group.filter((id) => legal.includes(id))
-    if (pool.length) choices.push(pool[(seed + round * (index + 3)) % pool.length])
-  }
-  for (const id of legal) if (choices.length < 3 && !choices.includes(id)) choices.push(id)
-  return choices
-}

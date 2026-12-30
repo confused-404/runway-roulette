@@ -85,7 +85,7 @@ export function openWorkshop(back, launch) {
   const q = params()
   let mode = Object.hasOwn(blueprints, q.get('planner')) ? q.get('planner') : 'hub'
   let seed = /^\d{1,6}$/.test(q.get('seed')) ? Number(q.get('seed')) : hash()
-  let shifts = q.get('shifts') === '4' ? 4 : 2
+  let shifts = [2, 4].includes(Number(q.get('shifts'))) ? Number(q.get('shifts')) : 0
   if (q.get('planner') === 'edited') mode = 'edited'
   let ids = mode === 'edited' ? [] : blueprint(seed, mode)
   if (q.has('build')) {
@@ -119,7 +119,7 @@ export function openWorkshop(back, launch) {
  <div id="project-list"></div>
  </div>
  <div class="plan-bottom">
- <div class="plan-bar">Shift count <div id="rounds"><button data-shifts="2">2 shifts</button><button data-shifts="4">4 shifts</button></div></div>
+ <div class="plan-bar">Game length <div id="rounds"><button data-shifts="0">Endless</button><button data-shifts="2">2 shifts</button><button data-shifts="4">4 shifts</button></div></div>
  <button id="open-room">Create room ${icon('arrow-right')}</button>
  <small>1–5 online · 2 minutes per shift</small>
  </div>

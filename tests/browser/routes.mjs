@@ -1,57 +1,59 @@
-import { chromium } from 'playwright'
-import { fresh, command, startNextShift } from '../../src/game/game.js'
 import assert from 'node:assert/strict'
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+import { center } from '../../src/game/airspace.js'
+import { holding, lineTo } from '../helper.js'
+import { browser, drag, errors, scene, stage } from './lab.mjs'
+
+// Lines through the air: landing, circling, refusals, warnings and a crash.
 try {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
-  const game = fresh(21),
-    p = game.planes[0]
-  let socket
-  const update = () => socket.send(JSON.stringify({ game, crew: [{ id: 1, selected: p.id }] }))
-  await page.routeWebSocket('**/play?*', (ws) => {
-    socket = ws
-    ws.onMessage((raw) => {
-      const { action, id, to } = JSON.parse(raw)
-      if (action === 'vote') startNextShift(game, [to])
-      else if (['draw', 'taxi'].includes(action)) assert.equal(command(game, id, action, 1, to), undefined)
-      else return
-      update()
-    })
-    ws.send(JSON.stringify({ id: 1, code: 'METRO1' }))
-    update()
-  })
-  await page.goto((process.env.URL || 'http://localhost:5173') + '/?graphics=low#METRO1')
-  async function drag(x, y) {
-    const b = await page.locator('.selected div').boundingBox()
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
-    await page.mouse.down()
-    if (y === 220) await page.mouse.move(420, 265, { steps: 4 })
-    await page.mouse.move(x, y, { steps: 6 })
-    if (y === 220) assert.match(await page.locator('#sketch .line').getAttribute('d'), / C/)
-    await page.mouse.up()
-  }
-  await page.waitForSelector('.selected')
-  await page.screenshot({ path: '/tmp/district.jpg', quality: 94 })
-  await drag(220, 220)
-  await page.waitForSelector('.route.chosen', { state: 'hidden', timeout: 6000 })
-  assert.ok(p.path.length > 1)
-  await page.screenshot({ path: '/tmp/drawn.jpg', quality: 94 })
-  Object.assign(p, { state: 'At gate', gate: 'B', park: [-1, -3.6], step: 3 })
+  const game = scene(21, [], { 1: 'solo' })
+  const p = holding(game, 'FL1', [4, -1], { fuel: 300 })
+  const { page, run, update } = await stage(game)
+  await page.waitForSelector('.tag:has-text("FL1")')
+  const line = lineTo(game, p)
+  await drag(page, 'FL1', line.path.map(center), { release: false })
+  await page.waitForSelector('#toast:has-text("Release to land on 09")')
+  assert.equal(await page.locator('.tile.final.chosen').count(), 1)
+  assert.ok((await page.locator('.tile.drawn').count()) > 2)
+  await page.screenshot({ path: '/tmp/drawing.jpg', quality: 94 })
+  await page.mouse.up()
+  await page.waitForSelector('.tag:has-text("Landing")')
+  assert.deepEqual(page.sent.at(-1).to, line)
+  await page.waitForSelector('.tile', { state: 'detached' })
+  await page.waitForSelector('#lines path', { state: 'attached' })
+  // Break it off, then draw to an empty place.
+  await run(0.5)
+  await page.keyboard.press('2')
+  await page.waitForSelector('.tag:has-text("Going around")')
+  await run(12, () => p.state === 'Holding')
+  await drag(page, 'FL1', [p.orbit, [p.orbit[0] + 1, p.orbit[1]]].map(center), { release: false })
+  await page.waitForSelector('#toast:has-text("Release to circle here")')
+  await page.mouse.up()
+  await run(0.2)
+  assert.equal(p.state, 'Flying')
+  // Two lines that cross: allowed, then a warning, then a crash.
+  game.planes = []
+  const row = [-3, -2, -1, 0, 1, 2, 3].map((q) => [q, -2])
+  holding(game, 'AA1', row[0], { fuel: 300 })
+  holding(game, 'BB2', row.at(-1), { fuel: 300 })
   update()
-  await page.waitForSelector('.selected:has-text("Ready")')
-  await page.waitForTimeout(1200)
-  await drag(600, 396)
-  await page.waitForSelector('#type:has-text("Inner")', { timeout: 6000 })
-  assert.ok(p.short)
-  Object.assign(game, { phase: 'vote', voteTime: 15, offers: ['north', 'crosswind', 'express'] })
-  update()
-  await page.waitForSelector('.plan')
-  assert.equal(await page.locator('.plan').count(), 3)
-  await page.screenshot({ path: '/tmp/board.jpg' })
-  await page.click('#express')
-  await page.waitForSelector('#shift:has-text("2/2")')
-  assert.equal(game.deal, 'express')
-  console.log('Route gestures and board passed')
+  await page.waitForSelector('.tag:has-text("BB2")')
+  await drag(page, 'AA1', row.map(center))
+  await drag(page, 'BB2', row.toReversed().map(center))
+  assert.deepEqual(
+    game.planes.map((q) => q.state),
+    ['Flying', 'Flying'],
+  )
+  assert.equal(await page.locator('.mark.crash').count(), 0)
+  for (let i = 0; i < 90 && !(await page.locator('.mark.crash').count()); i++) await run(0.1)
+  await page.waitForSelector('.tag.danger')
+  await page.screenshot({ path: '/tmp/warning.jpg', quality: 94 })
+  await run(5, (s) => s.lives < 3)
+  assert.equal(game.lives, 2)
+  await run(0.4)
+  await page.screenshot({ path: '/tmp/crash.jpg', quality: 94 })
+  await page.waitForSelector('#toast:has-text("crashed")')
+  assert.deepEqual(errors, [])
+  console.log('Lines, warnings and a crash passed')
 } finally {
   await browser.close()
 }

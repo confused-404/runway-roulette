@@ -1,5 +1,6 @@
 import { clearAddress } from './planner.js'
-import { session, toast } from './session.js'
+import { flight, myName, session, toast } from './session.js'
+import { play } from './sound.js'
 
 // Announces what happened on the wire. main.js decides what each one shows.
 let on
@@ -38,6 +39,8 @@ export function connect(room) {
       location.host +
       '/play?' +
       session.code +
+      '&name=' +
+      encodeURIComponent(myName()) +
       (resume ? '&resume=' + encodeURIComponent(resume) : ''),
   ))
   ws.onclose = (e) => {
@@ -76,15 +79,14 @@ export function connect(room) {
       history.replaceState(null, '', '#' + session.code)
       on.entered()
     }
-    if (data.focus) {
-      session.selected = data.focus
-      toast('Your flight • ' + session.selected)
+    if (data.error) {
+      toast(data.error)
+      play('denied')
     }
-    if (data.error) toast(data.error)
     if (!data.game) return
     session.state = data.game
     session.crew = data.crew
-    if (!session.state.planes.some((p) => p.id === session.selected)) {
+    if (!flight()) {
       session.selected = session.state.planes[0]?.id
       if (session.selected) send('select')
     }

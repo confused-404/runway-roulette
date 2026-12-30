@@ -1,26 +1,19 @@
-import { aircraftSize, airfield, classes, stripBy } from '../airport/airfield.js'
+import { airfield, classes } from '../airport/airfield.js'
+import { luckyGate } from '../game/cards/tools.js'
+import { level } from '../game/effects.js'
 import { rush } from '../game/civic.js'
 import { communityImpact, communityLabel } from '../game/community.js'
-import { approachName, detour, fix } from '../game/flight.js'
-import { airborne, closedApproach, demand, incoming, typeFor } from '../game/game.js'
-import { gateReason, runwayWindow } from '../game/movement.js'
+import { demand, incoming, typeFor } from '../game/game.js'
+import { compatibleRunways, gateClosed, gateReason } from '../game/movement.js'
+import { airborne, canWaveOff } from '../game/planes.js'
+import { does } from '../game/roles.js'
 import { send } from './connection.js'
 import { $, placeOverlay } from './dom.js'
-import { beginRoute, hover, unhover } from './routes.js'
+import { isTruck } from './duties.js'
 import { session } from './session.js'
+import { badge } from './size-badge.js'
 
-// Everything clickable on the map: approaches, gates and the runway list.
-const pins = []
-function pin(kind, label, click) {
-  const el = document.createElement('button')
-  el.className = 'pin ' + kind
-  el.textContent = label
-  el.onclick = click
-  document.body.append(el)
-  pins.push(el)
-  return el
-}
-const routes = [-1, 1].map((side) => pin('route', '', () => send('route', session.selected, side)))
+// The names of free gates on the map, and the list of runways.
 const stands = new Map()
 const choices = document.createElement('section')
 choices.id = 'strips'
@@ -28,108 +21,88 @@ document.body.append(choices)
 let activeLayout
 function rebuild(plan) {
   activeLayout = plan.key
-  for (const el of stands.values()) {
-    pins.splice(pins.indexOf(el), 1)
-    el.remove()
-  }
+  for (const el of stands.values()) el.remove()
   stands.clear()
   for (const g of plan.stands) {
-    const el = pin('stand', 'Gate ' + g.id, (e) => {
-      if (e.detail && el.dragEnd && performance.now() - el.dragEnd < 300) {
-        el.dragEnd = 0
-        return
-      }
-      send('clear', session.selected, g.id)
-    })
-    el.onpointerdown = (e) => beginRoute(e, session.selected, g.id)
-    el.onpointerenter = () => {
-      hover(g.id)
-    }
-    el.onpointerleave = () => {
-      unhover(g.id)
-    }
-    el.title = classes[g.size] + ' stand · ' + g.terminal + ' · ' + g.role
+    const el = document.createElement('button')
+    el.className = 'pin stand'
+    el.onclick = () => send('gate', session.selected, g.id)
+    el.innerHTML = '<b>Gate </b>' + g.id + badge(g.size) + '<small></small>'
     el.world = [...g.at, 0.4]
     el.dataset.size = g.size
+    document.body.append(el)
     stands.set(g.id, el)
   }
   choices.innerHTML =
-    '<label>Runway <kbd>R</kbd><small id="queue"></small></label>' +
+    '<label>Runways<small id="queue"></small></label>' +
     plan.runways
       .map(
         (r) =>
-          '<button data-rwy="' + r.id + '">' + r.label + '<small>' + classes[r.size] + '</small></button>',
+          '<div data-rwy="' + r.id + '"><span>' + r.label + badge(r.size) + '</span><small></small></div>',
       )
       .join('')
-  choices
-    .querySelectorAll('button')
-    .forEach((b) => (b.onclick = () => send('runway', session.selected, b.dataset.rwy)))
 }
 export function updatePins(s, p) {
-  const active = airborne(p)
   const plan = airfield(s)
   if (plan.key !== activeLayout) rebuild(plan)
-  updateRunways(s, p, plan, active)
-  routes.forEach((el, i) => {
-    el.hidden = !active
-    if (!active) return
-    const side = i ? 1 : -1
-    const [x, y, z] = fix(s.seed, side, p.field)
-    el.world = [x, z, y]
-    el.disabled = closedApproach(s, p, side)
-    const title = approachName(p.field, side)
-    el.textContent = title + (el.disabled ? ' ×' : detour(p, side) ? ' +' + detour(p, side) + 's' : '')
-    el.classList.toggle('chosen', !p.path && p.route === side)
-  })
+  updateRunways(s, p, plan)
+  // Whoever hands out gates can click them. For the others they are signs.
+  const plane = p && !isTruck(p) && !p.out && p.state !== 'At gate' ? p : null
+  const picks = does(s, session.me, 'ramp') && plane
   for (const g of plan.stands) {
-    const el = stands.get(g.id)
-    el.hidden = !active || !!gateReason(s, p, g)
-    el.classList.toggle('planned', p?.taxi?.gate === g.id)
+    const el = stands.get(g.id),
+      closed = gateClosed(s, g.id)
+    el.hidden = s.phase === 'lobby' || s.planes.some((a) => a.gate === g.id)
+    const why = plane ? gateReason(s, plane, g) : closed
+    el.disabled = !!why
+    el.classList.toggle('sign', !picks)
+    el.classList.toggle('closed', !!closed)
+    el.classList.toggle('lucky', level(s, 'doorman') > 0 && luckyGate(s) === g.id)
+    el.classList.toggle('planned', !!plane && plane.goal === g.id)
+    const goes = s.planes.find((a) => a.goal === g.id)
+    const note = goes ? ' ← ' + goes.id : ''
+    if (el.lastChild.textContent !== note) el.lastChild.textContent = note
+    el.title = why || classes[g.size] + ' gate · ' + g.terminal + ' · ' + g.role
   }
 }
-function updateRunways(s, p, plan, active) {
-  choices.hidden = (plan.runways.length < 2 && plan.runways[0].label === '09' && !rush(s)) || !p
-  if (!choices.hidden) {
-    const next = incoming(s)
-    const event = rush(s)
-    $('queue').classList.toggle('rush', !!event)
-    $('queue').textContent = event
-      ? (event.state === 'on' ? 'Convention rush · ' : 'Rush in ') + event.seconds + 's'
-      : s.next > s.time
-        ? 'Shift ending'
-        : demand(s).blocked || typeFor(next) + ' · ' + Math.ceil(s.next) + 's'
-    $('queue').title = 'Next arrival · ' + next.id
-  }
-  for (const el of choices.querySelectorAll('button')) {
-    const r = stripBy(plan, el.dataset.rwy)
-    el.disabled = !(active || p?.state === 'At gate') || r.size < aircraftSize(p.kind)
-    el.classList.toggle('chosen', p?.runway === r.id)
-    const used = s.planes.find((a) => a.runway === r.id && ['Landing', 'Departing'].includes(a.state))
-    const blocked = s.planes.find(
-      (a) => r.conflicts.includes(a.runway) && ['Landing', 'Departing'].includes(a.state),
+function updateRunways(s, p, plan) {
+  choices.hidden = s.phase === 'lobby'
+  const next = incoming(s),
+    event = rush(s)
+  $('queue').classList.toggle('rush', !!event)
+  $('queue').textContent = event
+    ? (event.state === 'on' ? 'Rush hour · ' : 'Rush in ') + event.seconds + 's'
+    : s.next > s.time
+      ? 'Shift ending'
+      : demand(s).blocked || typeFor(next) + ' in ' + Math.ceil(s.next) + 's'
+  $('queue').title = 'Next arrival · ' + next.id
+  const fits = p && !isTruck(p) && p.state !== 'At gate' ? compatibleRunways(plan, p).map((r) => r.id) : null
+  for (const el of choices.querySelectorAll('[data-rwy]')) {
+    const r = plan.runways.find((q) => q.id === el.dataset.rwy)
+    const wreck = s.wrecks.find((w) => w.runway === r.id)
+    const lands = s.planes.find((a) => a.state === 'Landing' && a.runway === r.id),
+      goes = s.planes.find((a) => a.state === 'Departing' && a.runway === r.id && a.age < a.travel + 3)
+    const noise = fits?.includes(r.id) ? communityLabel(s, communityImpact(s, p.kind, r.id, !!p.out)) : ''
+    const closed = wreck
+      ? 'Wreck ' + Math.ceil(wreck.left) + 's'
+      : s.wakes[r.id] > 0
+        ? 'Wake ' + Math.ceil(s.wakes[r.id]) + 's'
+        : s.rest[r.id] > 0
+          ? 'Closed ' + Math.ceil(s.rest[r.id]) + 's'
+          : ''
+    const use = goes
+      ? goes.id + ' takes off'
+      : lands
+        ? lands.id + (canWaveOff(lands) ? ' in ' + Math.ceil(lands.flight - lands.age) + 's' : ' landed')
+        : ''
+    el.querySelector('small').textContent = closed || use || noise || classes[r.size]
+    el.classList.toggle('locked', !!closed || noise.startsWith('−'))
+    el.classList.toggle('used', !closed && !!use)
+    el.classList.toggle(
+      'small',
+      !!fits && (airborne(p) || p.out) && p.runway !== r.id && !fits.includes(r.id),
     )
-    const noise = !el.disabled
-      ? communityLabel(s, communityImpact(s, p.kind, r.id, p.state === 'At gate'))
-      : ''
-    const slot = used && runwayWindow(used)
-    const booking = slot && (slot.start > 0 ? 'Due ' + Math.ceil(slot.start) + 's' : used.id)
-    const info =
-      booking ||
-      (blocked
-        ? 'Crossing'
-        : s.wakes[r.id] > 0
-          ? 'Wake ' + Math.ceil(s.wakes[r.id])
-          : noise || classes[r.size])
-    el.querySelector('small').textContent = info
-    el.classList.toggle('locked', !!(used || blocked || s.wakes[r.id] || noise.startsWith('−')))
-    el.title =
-      'Up to ' +
-      classes[r.size] +
-      ' · ' +
-      r.length.toFixed(1) +
-      ' map units' +
-      (used ? ' · ' + used.id + ' until ' + Math.ceil(slot.end) + 's' : '')
+    el.title = 'Up to ' + classes[r.size] + ' · ' + r.length.toFixed(1) + ' map units'
   }
 }
-export const placePins = () => pins.forEach(placeOverlay)
-export const gateShown = (id) => !stands.get(id)?.hidden
+export const placePins = () => stands.forEach(placeOverlay)

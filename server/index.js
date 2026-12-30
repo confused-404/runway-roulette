@@ -3,13 +3,13 @@ import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
 import { fresh, command } from '../src/game/game.js'
-import { advanceRoom, cast, seat, release, roomFor, resetRoom } from './room.js'
+import { advanceRoom, cast, cleanName, seat, release, roomFor, resetRoom, setReady } from './room.js'
 import { validateProjects } from '../src/airport/projects.js'
 const vite =
   process.argv[2] === 'production'
     ? null
     : await import('vite').then((v) =>
-        v.createServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' }),
+        v.createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'spa' }),
       )
 const server = createServer(
   vite?.middlewares ||
@@ -24,9 +24,11 @@ const server = createServer(
             ? 'text/javascript'
             : path.endsWith('.css')
               ? 'text/css'
-              : path.endsWith('.woff2')
-                ? 'font/woff2'
-                : 'text/html',
+              : path.endsWith('.mp3')
+                ? 'audio/mpeg'
+                : path.endsWith('.woff2')
+                  ? 'font/woff2'
+                  : 'text/html',
         )
         res.end(data)
       } catch {
@@ -39,9 +41,12 @@ function send(c, data) {
   if (c.readyState === 1) c.send(JSON.stringify(data))
 }
 function broadcast(r) {
-  for (const c of r.players)
-    if (!r.game.planes.some((p) => p.id === c.selected)) c.selected = r.game.planes[0]?.id
-  const data = { game: r.game, crew: r.players.map(({ id, selected, vote }) => ({ id, selected, vote })) }
+  const known = (id) => [...r.game.planes, ...r.game.trucks].some((p) => p.id === id)
+  for (const c of r.players) if (!known(c.selected)) c.selected = r.game.planes[0]?.id
+  const data = {
+    game: r.game,
+    crew: r.players.map(({ id, name, ready, selected, vote }) => ({ id, name, ready, selected, vote })),
+  }
   const packet = JSON.stringify(data)
   for (const c of r.players) if (c.readyState === 1 && c.bufferedAmount < 65536) c.send(packet)
 }
@@ -55,18 +60,19 @@ new WebSocketServer({ server, path: '/play', maxPayload: 1024 }).on('connection'
       code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
     } while (rooms.has(code))
     const seed = params.has('seed') ? Number(params.get('seed')) : randomInt(1000000)
-    const shiftCount = Number(params.get('shifts') ?? 2)
-    if (!Number.isInteger(seed) || seed < 0 || seed >= 1000000 || ![2, 4].includes(shiftCount))
+    const shiftCount = Number(params.get('shifts') ?? 0)
+    if (!Number.isInteger(seed) || seed < 0 || seed >= 1000000 || ![0, 2, 4].includes(shiftCount))
       return c.close(4000)
     try {
       const ids = validateProjects(params.get('build')?.split(',') ?? [])
-      const game = fresh(seed, ids, shiftCount)
+      const game = fresh(seed, ids, shiftCount, randomInt(1e9))
       rooms.set(code, roomFor(game, params.has('seed')))
     } catch {
       return c.close(4000)
     }
   } else if (!rooms.has(code)) return c.close(4004)
   const r = rooms.get(code)
+  c.name = params.get('name')
   if (!seat(r, c, params.get('resume'))) return c.close(4001)
   send(c, { id: c.id, code, ticket: c.ticket, selected: c.selected })
   broadcast(r)
@@ -80,7 +86,7 @@ new WebSocketServer({ server, path: '/play', maxPayload: 1024 }).on('connection'
     if (!msg || typeof msg !== 'object') return
     const { action, id, to } = msg,
       s = r.game,
-      p = s.planes.find((a) => a.id === id)
+      p = [...s.planes, ...s.trucks].find((a) => a.id === id)
     if (action === 'cursor') {
       if (!Array.isArray(to) || to.length !== 2 || !to.every((v) => Number.isFinite(v) && Math.abs(v) < 150))
         return
@@ -89,17 +95,12 @@ new WebSocketServer({ server, path: '/play', maxPayload: 1024 }).on('connection'
     }
     if (action === 'select' && p) c.selected = id
     else if (action === 'vote') cast(r, c, to)
-    else if (action === 'reset') resetRoom(r, randomInt(1000000))
+    else if (action === 'ready') setReady(r, c)
+    else if (action === 'name') c.name = cleanName(to) || c.name
+    else if (action === 'reset') resetRoom(r, randomInt(1000000), randomInt(1e9))
     else if (action === 'pause' && ['live', 'paused'].includes(s.phase))
       s.phase = s.phase === 'live' ? 'paused' : 'live'
-    else if (action === 'pass' && p && (!p.owner || p.owner === c.id)) {
-      const other = r.players.find((a) => a.id === to)
-      if (other) {
-        p.owner = to
-        other.selected = id
-        send(other, { focus: id })
-      }
-    } else {
+    else {
       const error = command(s, id, action, c.id, to)
       if (error) send(c, { error })
     }
@@ -129,7 +130,7 @@ setInterval(() => {
           c.lastPointers = packet
         }
     }
-    if (['live', 'vote', 'ready'].includes(r.game.phase) || r.last !== r.game.phase) broadcast(r)
+    if (['live', 'vote', 'brief'].includes(r.game.phase) || r.last !== r.game.phase) broadcast(r)
     r.last = r.game.phase
   }
 }, 100)

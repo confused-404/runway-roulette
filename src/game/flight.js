@@ -1,134 +1,106 @@
 import { CurvePath, CubicBezierCurve3, Vector3 } from 'three'
-import { airfield, onStrip } from '../airport/airfield.js'
-import { dot, sub, normal } from '../geometry/geometry.js'
-import { surfacePosition, departurePosition } from './movement.js'
+import { along, add, clamp, dist, mul } from '../geometry/geometry.js'
+import { center } from './airspace.js'
 
 // Where every aircraft is and the path it will fly. No rules, score or timing.
+// A position depends only on the state of the flight and its age, so asking for
+// a later age tells where it will be if nobody touches it.
 
 export const district = (seed) => (seed % 2 ? 1 : -1)
-export const slots = [
-  [-23, 4, 2],
-  [20, 4, -6],
-  [10, 4, 9],
-  [-8, 4, -10],
-  [24, 4, 8],
-  [-19, 4, 10],
-  [6, 4, -9],
-  [-24, 4, -8],
-]
-export const maxFlights = slots.length
-function place3([x, z], y = 0.38) {
-  return [x, y, z]
-}
-function local(field, [x, z]) {
-  const delta = sub([x, z], field.a)
-  return [dot(delta, field.axis), dot(delta, normal(field.axis))]
-}
-const scaleFor = (r) => (r.id === '20' ? 0.58 : r.a[0] < -10 ? 0.87 : 1)
-export function approachName(r, side) {
-  const [x, z] = normal(r.axis)
-  return Math.abs(z) > Math.abs(x) ? (side * z > 0 ? 'South' : 'North') : side * x > 0 ? 'East' : 'West'
-}
-const townSide = (seed, r) => district(seed) * (r.axis[0] < -0.5 ? -1 : 1)
-export function fix(seed, side, r) {
-  if (!r) r = airfield({ seed }).runways[0]
-  const scale = scaleFor(r)
-  return place3(
-    onStrip(r, -11 * scale, side * (side === townSide(seed, r) ? 10 : 7) * scale - 0.65 * r.axis[0]),
-    3,
-  )
-}
-export const sideFor = (p, at) => (local(p.field, at)[1] < 0 ? -1 : 1)
-export function detour(p, side) {
-  const [x, , z] = slots[p.slot]
-  const entry = sideFor(p, [x, z])
-  return (side === entry ? 0 : 3) + (side === townSide(p.seed, p.field) ? 1 : 0)
-}
+export const maxFlights = 16
+// Map units per second in the air, by aircraft kind.
+export const approachSpeed = [3.8, 3.4, 3.8, 3, 3.4]
+export const transitSpeed = 4.2
+export const rollout = 3
+export const takeoff = 4
+export const divertTime = 6
+export const loop = { radius: 1.9, rate: 1.05, height: 4.4 }
+const cruise = 4
+const place3 = ([x, z], y = 0.38) => [x, y, z]
 const between = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k)
-// Keep significant turns, independent of the frequency of pointer events.
-export function simplify(samples, tolerance = 0.85) {
-  const indices = [0, samples.length - 1]
-  while (indices.length < 11) {
-    let best = tolerance,
-      insert,
-      index
-    for (let j = 1; j < indices.length; j++) {
-      const [x, z] = samples[indices[j - 1]],
-        end = samples[indices[j]]
-      const dx = end[0] - x,
-        dz = end[1] - z
-      for (let i = indices[j - 1] + 1; i < indices[j]; i++) {
-        const [u, v] = samples[i],
-          t = Math.max(0, Math.min(1, ((u - x) * dx + (v - z) * dz) / (dx * dx + dz * dz || 1)))
-        const d = Math.hypot(u - x - t * dx, v - z - t * dz)
-        if (d > best) {
-          best = d
-          insert = j
-          index = i
-        }
-      }
-    }
-    if (!insert) break
-    indices.splice(insert, 0, index)
-  }
-  return indices.slice(1).map((i) => samples[i])
+
+export function onLoop(tile, angle) {
+  const [x, z] = center(tile)
+  return [x + loop.radius * Math.sin(angle), loop.height, z + loop.radius * Math.cos(angle)]
 }
-export const cache = new WeakMap()
+// A straight leg from anywhere outside a loop that meets it on its tangent.
+export function joinLoop(from, tile, pace = 1) {
+  const [x, z] = center(tile),
+    dx = x - from[0],
+    dz = z - from[2],
+    d = Math.hypot(dx, dz)
+  const phase = d > loop.radius ? Math.atan2(dx, dz) - Math.acos(-loop.radius / d) : Math.atan2(-dx, -dz)
+  const to = onLoop(tile, phase)
+  return {
+    from,
+    phase,
+    time: Math.max(0.5, Math.hypot(to[0] - from[0], to[2] - from[2]) / (transitSpeed * pace)),
+  }
+}
+// Which way the aircraft is moving over the ground right now.
+export function facing(p) {
+  const a = position(p),
+    b = position(p, 0.05)
+  const x = b[0] - a[0],
+    z = b[2] - a[2],
+    n = Math.hypot(x, z) || 1
+  return [x / n, z / n]
+}
+// Which way off the map a side lies.
+export const sides = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
+
+const cache = new WeakMap()
 export const forgetCurve = (p) => cache.delete(p)
+// The path of a flight that is following tiles or climbing away. A line that
+// ends at a runway goes on to its threshold. Any other joins a loop on its last
+// tile, or leaves the map there.
 export function curve(p) {
-  if ((p.start || p.climb) && cache.has(p)) return cache.get(p)
-  if (p.climb) {
-    const c = new CurvePath()
-    c.add(new CubicBezierCurve3(...p.climb.map((q) => new Vector3(...q))))
-    cache.set(p, c)
-    return c
-  }
-  const start = p.start || position(p),
-    a = (p.entryAge ?? p.age) * 0.47 + p.slot
+  if (cache.has(p)) return cache.get(p)
+  const c = p.climb ? climbOut(p) : course(p)
+  cache.set(p, c)
+  return c
+}
+function climbOut(p) {
+  const c = new CurvePath()
+  c.add(new CubicBezierCurve3(...p.climb.map((q) => new Vector3(...q))))
+  return c
+}
+function course(p) {
+  const { start, heading: way, field: r, tiles } = p,
+    landing = p.state === 'Landing'
   const nodes = [new Vector3(...start)]
-  const r = p.field,
-    scale = scaleFor(r),
-    entry = fix(p.seed, p.route, r)
-  const via = p.path?.map(([x, z]) => [x, 3.6, z]) || [entry]
-  const [forward] = local(r, [start[0], start[2]])
-  if (!p.path && forward < -7 * scale) {
-    const shift = Math.min(8 * scale, (-7 * scale - forward) * 1.5)
-    via[0] = [entry[0] - r.axis[0] * shift, 3, entry[2] - r.axis[1] * shift]
+  let phase
+  for (const [i, tile] of tiles.entries()) {
+    const last = i === tiles.length - 1
+    if (last && !landing && !p.leave) {
+      ;({ phase } = joinLoop(nodes.at(-1).toArray(), tile))
+      nodes.push(new Vector3(...onLoop(tile, phase)))
+      break
+    }
+    const q = new Vector3(...place3(center(tile), last && landing ? 2.7 : cruise))
+    // The aircraft may already be in the first tile, or past its center.
+    if (!last && i < 2 && q.distanceTo(nodes[0]) < 3) continue
+    nodes.push(q)
   }
-  const join = new Vector3(...place3(onStrip(r, -10 * scale), 2))
-  for (const v of via) {
-    const q = new Vector3(...v)
-    if (q.distanceTo(nodes.at(-1)) > 1.6 && q.distanceTo(join) > 2) nodes.push(q)
-  }
-  // Avoid a hairpin when a stroke ends on the runway itself.
-  const last = () => local(r, [nodes.at(-1).x, nodes.at(-1).z])
-  if (nodes.length > 1 && last()[0] > -10 * scale && Math.abs(last()[1]) < 3 * scale) nodes.pop()
-  if (last()[0] > -13 * scale)
-    nodes.push(new Vector3(...place3(onStrip(r, -16 * scale, p.route * 4.5 * scale), 2.9)))
-  // Round sudden direction reversals by moving the corner onto its inside arc.
-  for (let i = 1; i < nodes.length - 1; i++) {
-    const q = nodes[i],
-      left = nodes[i - 1].clone().sub(q),
-      right = nodes[i + 1].clone().sub(q)
-    const cut = Math.min(3, left.length() * 0.35, right.length() * 0.35)
-    const bend = left.normalize().dot(right.normalize())
-    if (bend > 0.1) q.addScaledVector(left, cut * bend * 0.5).addScaledVector(right, cut * bend * 0.5)
-  }
-  nodes.push(join, new Vector3(...place3(r.a)))
+  if (landing)
+    nodes.push(new Vector3(r.a[0] - 3 * r.axis[0], 1.15, r.a[1] - 3 * r.axis[1]), new Vector3(...place3(r.a)))
   const tangents = nodes.map((q, i) => {
     if (!i) {
-      const heading = new Vector3(6.2 * Math.cos(a), 0, -4.7 * Math.sin(a)).normalize()
-      return nodes[1].clone().sub(q).normalize().lerp(heading, 0.28).normalize()
+      const ahead = nodes[1].clone().sub(q).normalize()
+      return ahead.lerp(new Vector3(way[0], 0, way[1]), 0.45).normalize()
     }
-    if (i >= nodes.length - 2) return new Vector3(r.axis[0], -0.162 / scale, r.axis[1]).normalize()
-    const incoming = q
+    if (landing && i >= nodes.length - 2) return new Vector3(r.axis[0], -0.26, r.axis[1]).normalize()
+    if (i === nodes.length - 1) {
+      if (p.leave) return new Vector3(sides[p.leave][0], 0, sides[p.leave][1])
+      return new Vector3(Math.cos(phase), 0, -Math.sin(phase))
+    }
+    const before = q
         .clone()
         .sub(nodes[i - 1])
         .normalize(),
-      outgoing = nodes[i + 1].clone().sub(q).normalize()
-    const bisector = incoming.clone().add(outgoing)
-    if (bisector.length() < 0.5) return new Vector3(-r.axis[0], 0, -r.axis[1])
-    return bisector.normalize()
+      after = nodes[i + 1].clone().sub(q).normalize()
+    const middle = before.clone().add(after)
+    return middle.length() < 0.3 ? after : middle.normalize()
   })
   const c = new CurvePath()
   for (let i = 1; i < nodes.length; i++) {
@@ -144,26 +116,74 @@ export function curve(p) {
     seg.arcLengthDivisions = 36
     c.add(seg)
   }
-  if (p.start) cache.set(p, c)
+  c.phase = phase
   return c
 }
 export function approach(p, t) {
-  return curve(p)
-    .getPoint(Math.max(0, Math.min(1, t)))
-    .toArray()
+  return curve(p).getPoint(clamp(t)).toArray()
 }
-export function position(p) {
-  const t = p.age
-  if (p.state === 'Landing') {
-    const f = Math.min(1, t / p.duration)
-    return f < 0.75 ? approach(p, f / 0.75) : between(place3(p.field.a), place3(p.track[0]), (f - 0.75) * 4)
+// Rolling along the pavement, `t` seconds after setting off.
+export const surfacePosition = (p, t) => along(p.track, t / p.travel)
+function departurePosition(p, t) {
+  if (t < p.travel) return place3(surfacePosition(p, t))
+  const k = clamp((t - p.travel) / takeoff)
+  const a = p.track.at(-1),
+    run = dist(a, p.field.b)
+  const [x, z] = add(a, mul(p.field.axis, (run + 9) * k * (0.62 + 0.38 * k)))
+  // Flights that somebody steers level off among the others. The rest climb
+  // over them.
+  const height = p.steer ? loop.height - 0.38 : 7
+  return [x, 0.38 + height * Math.max(0, (k - 0.51) / 0.49) ** 2, z]
+}
+// Which way a plane on a taxiway points, also when it stands still.
+export function rollingWay(p) {
+  const a = surfacePosition(p, Math.max(0, Math.min(p.age, p.travel) - 0.05)),
+    b = surfacePosition(p, Math.min(p.travel, p.age + 0.05))
+  const x = b[0] - a[0],
+    z = b[1] - a[1],
+    n = Math.hypot(x, z)
+  return n > 1e-4 ? [x / n, z / n] : null
+}
+// Whether a plane on the ground stands still.
+export const still = (p) => !!(p.stop || p.stuck || p.pause) && p.state === 'Taxiing'
+// Where a flight is, or will be in `later` seconds.
+export function position(p, later = 0) {
+  const t = p.age + (later && still(p) ? 0 : later)
+  switch (p.state) {
+    case 'Landing': {
+      if (t < p.flight) return approach(p, t / p.flight)
+      const done = p.flight + rollout
+      if (t >= done) return place3(surfacePosition(p, t - done))
+      const k = (t - p.flight) / rollout
+      return between(place3(p.field.a), place3(p.track[0]), k * (1.35 - 0.35 * k))
+    }
+    case 'Flying':
+      if (t < p.flight || p.leave) return approach(p, t / p.flight)
+      return onLoop(p.orbit, p.phase + (t - p.flight) * loop.rate)
+    case 'Going around':
+      if (t < p.duration) return approach(p, t / p.duration)
+      return onLoop(p.orbit, p.phase + (t - p.duration) * loop.rate)
+    case 'Taxiing':
+      return place3(p.track ? surfacePosition(p, t) : p.park)
+    case 'At gate':
+      return place3(p.park)
+    case 'Departing':
+      return departurePosition(p, t)
+    case 'Diverting':
+    case 'Leaving': {
+      const [x, , z] = p.start
+      const far = p.leave
+        ? [x + sides[p.leave][0] * 26, z + sides[p.leave][1] * 26]
+        : Math.abs(x) * 0.6 > Math.abs(z)
+          ? [Math.sign(x) * 58, z]
+          : [x, Math.sign(z || 1) * 38]
+      return between(p.start, place3(far, 6), t / divertTime)
+    }
+    case 'Inbound': {
+      const { from, phase, time } = p.leg
+      if (t < time) return between(from, onLoop(p.orbit, phase), t / time)
+      return onLoop(p.orbit, phase + (t - time) * loop.rate)
+    }
   }
-  if (p.state === 'Going around') return approach(p, t / p.duration)
-  if (p.state === 'Taxiing') return place3(surfacePosition(p, t))
-  if (p.state === 'At gate') return place3(p.park)
-  if (p.state === 'Departing') return departurePosition(p, t)
-  if (p.state === 'Diverting') return between(p.start, [Math.sign(p.start[0]) * 38, 6, 16], t / 3)
-  const [x, y, z] = slots[p.slot],
-    a = t * 0.47 + p.slot
-  return [x + 6.2 * Math.sin(a), y + (p.state === 'Holding' ? 0.8 : 0), z + 4.7 * Math.cos(a)]
+  return onLoop(p.orbit, (p.phase ?? 0) + t * loop.rate)
 }

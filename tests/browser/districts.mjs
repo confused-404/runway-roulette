@@ -1,7 +1,6 @@
-import { chromium } from 'playwright'
-import { fresh } from '../../src/game/game.js'
+import { holding } from '../helper.js'
+import { browser, scene } from './lab.mjs'
 import assert from 'node:assert/strict'
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = []
@@ -11,7 +10,8 @@ try {
   })
   let socket
   const send = (seed, deal = '') => {
-    const game = fresh(seed)
+    const game = scene(seed, [], { 1: 'solo' })
+    holding(game, 'SK101', [5, 0])
     game.deal = deal
     socket.send(JSON.stringify({ game, crew: [{ id: 1, selected: 'SK101' }] }))
   }

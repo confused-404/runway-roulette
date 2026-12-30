@@ -1,101 +1,157 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, tick, command, startNextShift, gates } from '../src/game/game.js'
-import { curve, simplify, approach, district } from '../src/game/flight.js'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import WebSocket from 'ws'
+import { airfield } from '../src/airport/airfield.js'
+import { fresh, gates, startNextShift, startRun, tick } from '../src/game/game.js'
+import { finalTile, tiles, walled } from '../src/game/airspace.js'
+import { approach, curve } from '../src/game/flight.js'
+import { exercise } from '../src/game/simulation.js'
+import { alone, holding, lineTo, live, no, ok, parked, run, until } from './helper.js'
 
-test('a completed shift opens the board and changes the same airport', () => {
-  for (const seed of [0, 1])
-    for (const deal of ['casino', 'cargo', 'express']) {
-      const s = fresh(seed),
-        p = s.planes[0]
-      assert.equal(command(s, p.id, 'route', 1, -district(seed)), undefined)
-      assert.equal(s.phase, 'ready')
-      assert.equal(command(s, p.id, 'clear', 1, 'C'), undefined)
-      assert.equal(p.gate, 'C')
-      s.time = 0.1
-      tick(s, 0.1)
-      assert.equal(s.phase, 'vote')
-      s.offers = [deal]
-      tick(s, 15)
-      assert.equal(s.voteTime, 0)
-      startNextShift(s, [deal])
-      assert.equal(s.shift, 2)
-      assert.equal(p.gate, 'C')
-      assert.equal(gates(s).length, deal === 'cargo' ? 4 : 3)
-      if (deal === 'casino') assert.match(command(s, s.planes[1].id, 'route', 1, district(seed)), /closed/)
-      s.time = 0.1
-      tick(s, 0.1)
-      assert.equal(s.phase, 'over')
+test('a run goes from the lobby through a vote and a briefing to a live shift', () => {
+  const s = fresh(1)
+  s.crew = [1, 2]
+  s.controllers = 2
+  assert.equal(s.phase, 'lobby')
+  tick(s, 30)
+  assert.equal(s.phase, 'lobby')
+  startRun(s)
+  assert.equal(s.phase, 'vote')
+  assert.equal(s.shift, 0)
+  assert.ok(s.drawn.strain)
+  assert.equal(s.drawn.event, '')
+  startNextShift(s, [s.offers[1]])
+  assert.equal(s.phase, 'brief')
+  assert.equal(s.shift, 1)
+  assert.deepEqual(Object.values(s.roles).sort(), ['air', 'ground'])
+  assert.equal(s.time, 75)
+  run(s, 7.1)
+  assert.equal(s.phase, 'live')
+  assert.ok(s.time > 74)
+  s.time = 0.1
+  tick(s, 0.1)
+  assert.equal(s.phase, 'vote')
+  assert.ok(s.drawn.event)
+})
+test('a finished shift changes the same airport and keeps its planes', () => {
+  for (const deal of ['casino', 'cargo', 'express']) {
+    const s = live(1, [], { shifts: 2, planes: [] }),
+      p = parked(s, 'FL1', 'C')
+    s.time = 0.1
+    tick(s, 0.1)
+    s.offers = [deal]
+    startNextShift(s, [deal])
+    assert.equal(s.shift, 2)
+    assert.ok(s.planes.includes(p))
+    assert.equal(gates(s).length, deal === 'cargo' ? 4 : 3)
+    if (deal === 'casino') {
+      const blocked = tiles.find((tile) => walled(s, tile))
+      assert.ok(blocked)
+      s.phase = 'live'
+      no(s, holding(s, 'FL2', [5, 0]), 'fly', { path: [blocked] }, /Invalid path/)
     }
+    s.phase = 'live'
+    s.time = 0.1
+    tick(s, 0.1)
+    assert.equal(s.phase, 'over')
+  }
 })
-test('three gates fill and departures release capacity', () => {
-  const s = fresh()
-  const run = (n) => {
-    for (let i = 0; i < n * 10; i++) tick(s, 0.1)
-  }
-  run(5)
-  assert.equal(s.time, 120)
-  for (const p of s.planes.slice()) {
-    assert.equal(command(s, p.id, 'clear', 1), undefined)
-    run(17)
-    assert.equal(p.state, 'At gate')
-  }
-  assert.equal(s.score, 300)
-  assert.match(command(s, s.planes[3].id, 'clear', 1), /full/)
-  assert.match(command(s, s.planes[0].id, 'clear', 1), /service/)
-  for (let i = 0; i < 3; i++) {
-    assert.equal(command(s, s.planes[0].id, 'service', 1), undefined)
-    if (!i) assert.match(command(s, s.planes[1].id, 'service', 2), /busy/)
-    run(3.1)
-  }
-  command(s, s.planes[0].id, 'clear', 1)
-  run(9)
-  assert.equal(s.score, 375)
-  assert.equal(command(s, s.planes[2].id, 'clear', 1), undefined)
+test('a drawn line lands a plane, and it waits by the runway for a route', () => {
+  const s = alone(1),
+    p = holding(s, 'FL1', [5, 0])
+  ok(s, p, 'fly', lineTo(s, p))
+  assert.equal(p.state, 'Landing')
+  assert.deepEqual(approach(p, 1), [-8, 0.38, 0.65])
+  assert.deepEqual(p.tiles.at(-1), finalTile(p.field))
+  const segments = curve(p).curves
+  for (let i = 1; i < segments.length; i++)
+    assert.ok(segments[i - 1].getTangent(1).dot(segments[i].getTangent(0)) > 0.999)
+  until(s, () => p.state === 'Taxiing')
+  assert.equal(s.stats.landed, 1)
+  run(s, 20)
+  assert.equal(p.state, 'Taxiing')
 })
-test('heavy wake blocks light traffic and fuel exhaustion costs a life', () => {
-  const s = fresh()
-  s.planes[0].kind = 4
-  s.planes[2].fuel = 1
-  command(s, s.planes[0].id, 'clear', 1)
-  for (let i = 0; i < 135; i++) tick(s, 0.1)
+test('a line that ends elsewhere ends in a loop there, and the plane never lands by itself', () => {
+  const s = alone(1),
+    p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+  const path = [
+    [5, 0],
+    [4, 0],
+    [3, 0],
+  ]
+  ok(s, p, 'fly', { path })
+  assert.equal(p.state, 'Flying')
+  until(s, () => p.state === 'Holding')
+  assert.deepEqual(p.orbit, [3, 0])
+  run(s, 40)
+  assert.equal(p.state, 'Holding')
+})
+test('fuel runs out in a loop and costs a life', () => {
+  const s = alone(1)
+  holding(s, 'FL1', [5, 0], { fuel: 1 })
+  run(s, 3)
   assert.equal(s.lives, 2)
-  assert.equal(s.score, 200)
-  assert.match(command(s, s.planes[1].id, 'clear', 1), /wake/)
-  for (let i = 0; i < 60; i++) tick(s, 0.1)
-  assert.equal(command(s, s.planes[1].id, 'clear', 1), undefined)
+  assert.equal(s.stats.lost, 1)
+  assert.equal(s.planes.length, 0)
+})
+test('light planes go around when they reach a runway with a heavy wake', () => {
+  const s = alone(1),
+    p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+  ok(s, p, 'fly', lineTo(s, p))
+  s.wakes['09'] = p.flight + 5
+  until(s, () => p.state === 'Going around')
+  assert.match(s.notice, /Wake on the runway · 6s · FL1 goes around/)
+  until(s, () => p.state === 'Holding')
+})
+test('scripted crews of every size get through a short run', () => {
+  for (const crew of [1, 2, 3, 4, 5]) {
+    const { state: s, peakPayload } = exercise(21, [], crew, 2)
+    assert.equal(s.phase, 'over', crew + ' players')
+    assert.ok(s.lives > 0, crew + ' players lost')
+    assert.ok(s.stats.launched >= 4, crew + ' players launched ' + s.stats.launched)
+    assert.ok(peakPayload < 20000)
+  }
+})
+test('every runway end can be landed on', () => {
+  const s = alone(5, ['parallel', 'stretch', 'crosswind', 'westbound', 'express', 'long'])
+  for (const r of airfield(s).runways) {
+    const p = holding(s, 'FL' + r.id, [5, 0], { fuel: 200 })
+    ok(s, p, 'fly', lineTo(s, p, r.id))
+    until(s, () => p.state === 'Taxiing')
+    s.planes = []
+  }
 })
 test(
-  'five controllers share one runway and disconnected owners release flights',
-  { timeout: 10000 },
+  'five players share a room, get jobs, and cannot do the jobs of others',
+  { timeout: 40000 },
   async (t) => {
     const proc = spawn(process.execPath, ['server/index.js', 'production'], {
       env: { ...process.env, PORT: '0' },
     })
     t.after(() => proc.kill())
     const port = (await once(proc.stdout, 'data'))[0].toString().trim().split(' ').at(-1)
-    let code = 'new'
-    const connect = () => new WebSocket('ws://127.0.0.1:' + port + '/play?' + code)
-    const players = []
+    let code = 'new&seed=1'
+    const connect = (name = '') =>
+      new WebSocket('ws://127.0.0.1:' + port + '/play?' + code + '&name=' + encodeURIComponent(name))
     const wait = (c, fn) =>
       new Promise((resolve) => {
         function receive(raw) {
           const data = JSON.parse(raw)
-          if (fn(data)) {
-            c.off('message', receive)
-            resolve(data)
-          }
+          if (!fn(data)) return
+          c.off('message', receive)
+          resolve(data)
         }
         c.on('message', receive)
       })
+    const act = (c, action, id, to) => c.send(JSON.stringify({ id, action, to }))
     const separate = connect()
     t.after(() => separate.terminate())
     const separateCode = (await wait(separate, (d) => d.code)).code
+    const players = []
     for (let i = 1; i <= 5; i++) {
-      const c = connect()
+      const c = connect('Name ' + i)
       players.push(c)
       t.after(() => c.terminate())
       const welcome = await wait(c, (d) => d.code)
@@ -104,106 +160,29 @@ test(
       assert.notEqual(code, separateCode)
     }
     assert.equal((await once(connect(), 'close'))[0], 4001)
-    const [a, b, c, d, e] = players
-    const action = (socket, id, action, to) => socket.send(JSON.stringify({ id, action, to }))
-    action(a, 'SK101', 'pass', 5)
-    await wait(e, (d) => d.focus === 'SK101')
-    action(b, 'SK101', 'clear')
-    await wait(b, (d) => d.error?.includes('controller'))
-    e.close()
-    await wait(a, (d) => d.crew?.length === 4 && !d.game.planes[0].owner)
-    const denied = Promise.race([a, b].map((s) => wait(s, (d) => d.error === 'Runway occupied')))
-    action(a, 'SK101', 'clear')
-    action(b, 'FL118', 'clear')
-    await denied
-    action(c, null, 'pause')
-    const paused = await wait(d, (data) => data.game?.phase === 'paused')
-    assert.equal(paused.game.planes.filter((p) => p.state === 'Landing').length, 1)
-    action(separate, 'SK101', 'hold')
-    const isolated = await wait(separate, (d) => d.game?.phase === 'live')
-    assert.equal(isolated.crew.length, 1)
-    assert.equal(isolated.game.planes[0].state, 'Holding')
+    for (const c of players.slice(0, 4)) act(c, 'ready')
+    const waiting = await wait(players[0], (d) => d.crew?.filter((c) => c.ready).length === 4)
+    assert.equal(waiting.game.phase, 'lobby')
+    assert.equal(waiting.crew[4].name, 'Name 5')
+    act(players[4], 'ready')
+    const vote = await wait(players[0], (d) => d.game?.phase === 'vote')
+    for (const c of players) act(c, 'vote', null, vote.game.offers[0])
+    const { game } = await wait(players[0], (d) => d.game?.phase === 'live')
+    assert.equal(new Set(Object.values(game.roles)).size, 5)
+    const pilot = Object.values(game.roles).indexOf('arrivals'),
+      other = Object.values(game.roles).indexOf('ground')
+    const denied = wait(players[other], (d) => d.error)
+    act(players[other], 'hold', game.planes[0].id)
+    assert.equal((await denied).error, 'Arrivals does that')
+    const orbit = game.planes[0].orbit
+    act(players[pilot], 'fly', game.planes[0].id, { path: [orbit] })
+    await wait(players[0], (d) => d.game?.planes[0].state === 'Flying')
+    // Without its player, a job is open to everybody.
+    players[pilot].close()
+    await wait(players[other], (d) => d.crew?.length === 4)
+    act(players[other], 'hold', game.planes[0].id)
+    await wait(players[other], (d) => d.game && !d.game.planes[0].fresh)
     code = 'BAD000'
     assert.equal((await once(connect(), 'close'))[0], 4004)
   },
 )
-test('solo can complete both shifts with either contract and no clock shortcuts', () => {
-  for (const deal of ['casino', 'cargo']) {
-    const s = fresh(32)
-    for (let n = 0; n < 2500 && s.phase !== 'over'; n++) {
-      if (s.phase === 'vote') {
-        s.offers = [deal]
-        startNextShift(s, [deal])
-      }
-      for (const p of s.planes) {
-        if (p.state === 'At gate') command(s, p.id, p.step < 3 ? 'service' : 'clear', 1)
-        if (p.state === 'Inbound') command(s, p.id, 'hold', 1)
-      }
-      const next = s.planes.filter((p) => p.state === 'Holding').sort((a, b) => a.fuel - b.fuel)[0]
-      if (next) command(s, next.id, 'clear', 1)
-      tick(s, 0.1)
-    }
-    assert.equal(s.time, 0)
-    assert.equal(s.deal, deal)
-    assert.ok(s.lives > 0)
-    assert.ok(s.score >= 500)
-  }
-})
-test('a drawn path survives clearance, and taxi selection uses the expanded junction', () => {
-  const s = fresh(22),
-    p = s.planes[0]
-  assert.match(command(s, p.id, 'draw', 1, [[Infinity, 1]]), /Invalid/)
-  const path = [
-    [-26, -8],
-    [-22, -6],
-  ]
-  command(s, p.id, 'draw', 1, path)
-  command(s, p.id, 'clear', 1, 'B')
-  assert.deepEqual(p.path, path)
-  for (let i = 0; i < 300; i++) tick(s, 0.1)
-  assert.equal(p.state, 'At gate')
-  s.phase = 'vote'
-  s.offers = ['express', 'cargo']
-  startNextShift(s, ['express', 'express', 'cargo'])
-  for (let i = 0; i < 3; i++) {
-    command(s, p.id, 'service', 1)
-    for (let j = 0; j < 31; j++) tick(s, 0.1)
-  }
-  command(s, p.id, 'taxi', 1, true)
-  command(s, p.id, 'clear', 1)
-  assert.equal(p.track.at(-1)[0], -2)
-  assert.equal(p.duration, 5)
-})
-test('route simplification rejects small wiggles, retains turns and always joins final', () => {
-  const stroke = Array.from({ length: 101 }, (_, i) => [i, Math.sin(i) * 0.2])
-  assert.deepEqual(simplify(stroke), [stroke.at(-1)])
-  assert.deepEqual(
-    simplify([
-      [0, 0],
-      [5, 5],
-      [10, 0],
-    ]),
-    [
-      [5, 5],
-      [10, 0],
-    ],
-  )
-  for (let t = 0; t < 14; t += 0.5) {
-    const s = fresh(12),
-      p = s.planes[0]
-    tick(s, t)
-    if (t > 7)
-      command(s, p.id, 'draw', 1, [
-        [-29, -8],
-        [-22, -6],
-      ])
-    const before = curve(p).getPoint(0.5)
-    command(s, p.id, 'clear', 1)
-    assert.ok(before.distanceTo(curve(p).getPoint(0.5)) < 1e-6)
-    assert.deepEqual(approach(p, 1), [-8, 0.38, 0.65])
-    const segments = curve(p).curves
-    for (let i = 1; i < segments.length; i++) {
-      assert.ok(segments[i - 1].getTangent(1).dot(segments[i].getTangent(0)) > 0.999)
-    }
-  }
-})

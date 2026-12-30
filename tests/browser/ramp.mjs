@@ -1,25 +1,16 @@
-import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { fresh } from '../../src/game/game.js'
+import { browser, errors, scene } from './lab.mjs'
 import { airfield, standBy } from '../../src/airport/airfield.js'
-import { dispatchPlan, taxiSnapshot } from '../../src/game/movement.js'
-const game = fresh(22, [
-  'cargo',
-  'sorting',
-  'maintenance',
-  'deice',
-  'wide',
-  'long',
-  'east',
-  'parallel',
-  'south',
-  'north',
-  'link',
-])
+const game = scene(
+  22,
+  ['cargo', 'sorting', 'maintenance', 'deice', 'wide', 'long', 'east', 'parallel', 'south', 'north', 'link'],
+  { 1: 'solo' },
+)
 const plan = airfield(game)
 function parked(i, gate, step, freighter = false) {
   return {
-    ...game.planes[0],
+    age: 0,
+    fuel: 50,
     id: ['A103', 'FL118', 'BJ135', 'MC152', 'SK169'][i],
     slot: i,
     kind: freighter ? 4 : i === 1 ? 1 : i === 2 ? 2 : 0,
@@ -28,6 +19,8 @@ function parked(i, gate, step, freighter = false) {
     gate,
     park: standBy(plan, gate).at,
     step,
+    due: 60,
+    clock: 60,
     remaining: 1.5,
     duration: 3,
   }
@@ -39,10 +32,7 @@ game.planes = [
   parked(3, 'D', 0, true),
   parked(4, 'E', 1),
 ]
-game.phase = 'live'
 const url = process.env.URL || 'http://localhost:5173'
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
-const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 864 } })
   let socket
@@ -65,7 +55,7 @@ try {
     await page.screenshot({ path: '/tmp/' + name + '.jpg', quality: 95 })
     const stats = await page.locator('output').innerText()
     console.log(name, stats)
-    assert.ok(parseInt(stats) <= 20)
+    assert.ok(parseInt(stats) <= 24)
   }
   await page.waitForSelector('output:has-text("draws")')
   await shot('ramp-overview')
@@ -73,19 +63,11 @@ try {
   await page.mouse.wheel(0, -1290)
   await shot('ramp-zoom')
   const p = game.planes[0]
-  const travel = dispatchPlan(game, p, false, p.gate)
   delete p.remaining
-  Object.assign(p, taxiSnapshot(travel), {
-    state: 'Departing',
-    duration: travel.taxiTime + travel.dwell + 4,
-    age: 0,
-  })
-  const { treating } = await import('../../src/game/movement.js')
-  while (p.age < p.duration && treating(p) < 1) p.age += 0.05
-  assert.ok(treating(p) > 0)
-  p.age += 1
+  const pad = plan.facilities.find((f) => f.kind === 'deice').at
+  Object.assign(p, { state: 'Taxiing', out: true, track: [pad, pad], travel: 1, age: 0.5, pause: 2 })
   update()
-  await page.waitForSelector('#type:has-text("De-icing")')
+  await page.waitForSelector('#type:has-text("De-ice")')
   await page.mouse.move(450, 400)
   await page.mouse.down()
   await page.mouse.move(1410, 400, { steps: 3 })

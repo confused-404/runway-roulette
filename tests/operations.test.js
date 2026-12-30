@@ -1,65 +1,62 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, command, tick, closedApproach, startNextShift } from '../src/game/game.js'
-import { position, approach, approachName } from '../src/game/flight.js'
+import { startNextShift } from '../src/game/game.js'
+import { approach, position } from '../src/game/flight.js'
 import { airfield, taxiRoute } from '../src/airport/airfield.js'
 import { masterPlan } from '../src/airport/planning.js'
-import { dispatchPlan } from '../src/game/movement.js'
-const run = (s, t) => {
-  for (let i = 0; i < t * 10; i++) tick(s, 0.1)
-}
-const ok = (s, p, action, to) => assert.equal(command(s, p.id, action, 1, to), undefined)
+import { finalTile } from '../src/game/airspace.js'
+import { serviceCapacity, serviceSeconds } from '../src/game/movement.js'
+import { alone, holding, lineTo, no, ok, parked, run, standing, until } from './helper.js'
 
-test('opposite ends reverse approach, roll, taxi entry, departure and direction names', () => {
-  const ids = ['parallel', 'stretch', 'crosswind', 'westbound', 'express', 'long', 'casino', 'estates']
-  const plan = airfield({ seed: 5, projects: ids })
+const build = (s, id) => {
+  s.phase = 'vote'
+  s.offers = [id]
+  startNextShift(s, [id])
+  s.phase = 'live'
+}
+test('opposite ends reverse approach, takeoff and direction names', () => {
+  const s = alone(5, [
+    'parallel',
+    'stretch',
+    'crosswind',
+    'westbound',
+    'express',
+    'long',
+    'casino',
+    'estates',
+  ])
+  const { runways } = airfield(s)
   assert.deepEqual(
-    plan.runways.map((r) => r.label),
+    runways.map((r) => r.label),
     ['27R', '27L', '02'],
   )
-  assert.deepEqual(
-    plan.runways.map((r) => approachName(r, -1)),
-    ['South', 'South', 'West'],
-  )
-  for (const r of plan.runways) {
-    const s = fresh(5, ids),
-      p = s.planes[1]
-    ok(s, p, 'runway', r.id)
-    assert.ok(!closedApproach(s, p, 1))
-    ok(s, p, 'clear', 'C')
-    assert.ok(Math.hypot(approach(p, 1)[0] - r.a[0], approach(p, 1)[2] - r.a[1]) < 0.0001)
-    run(s, 26)
-    assert.equal(p.state, 'At gate')
-    assert.deepEqual(dispatchPlan(s, p, false, p.gate).portal, r.a)
-    for (let i = 0; i < 3; i++) {
-      ok(s, p, 'service')
-      run(s, 2)
-    }
-    ok(s, p, 'clear')
-    const [x, , z] = position({ ...p, age: p.duration })
-    assert.ok((x - r.b[0]) * r.axis[0] + (z - r.b[1]) * r.axis[1] > 8)
+  for (const r of runways) {
+    const p = holding(s, 'FL1', [5, 0])
+    ok(s, p, 'fly', lineTo(s, p, r.id))
+    assert.deepEqual(approach(p, 1), [r.a[0], 0.38, r.a[1]])
+    s.planes = []
+    const q = standing(s, 'FL2', [r.a[0], r.a[1] - 1], { out: true, entry: { runway: r.id, at: r.a } })
+    ok(s, q, 'launch')
+    const [x, , z] = position({ ...q, age: q.travel + 4 })
+    assert.ok((x - r.b[0]) * r.axis[0] + (z - r.b[1]) * r.axis[1] > 0)
+    s.planes = []
   }
 })
-test('a wind change at a vote preserves active traffic and switches the remaining flights', () => {
-  const s = fresh(9)
-  const [a, b] = s.planes
-  ok(s, a, 'clear', 'B')
-  run(s, 3)
-  const before = position(a)
-  s.phase = 'vote'
-  s.offers = ['westbound']
-  startNextShift(s, ['westbound'])
-  assert.deepEqual(position(a), before)
-  assert.equal(a.field.axis[0], 1)
-  assert.equal(b.field.axis[0], -1)
-  assert.match(command(s, b.id, 'clear', 1), /occupied/)
-  run(s, 19)
-  assert.equal(a.state, 'At gate')
-  assert.equal(a.field.axis[0], -1)
+test('a wind change calls off landings from the old side', () => {
+  const s = alone(9),
+    p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+  ok(s, p, 'fly', lineTo(s, p))
+  run(s, 1)
+  const before = position(p)
+  build(s, 'westbound')
+  assert.equal(p.state, 'Going around')
+  assert.deepEqual(position(p), before)
+  until(s, () => p.state === 'Holding')
+  ok(s, p, 'fly', lineTo(s, p))
+  assert.equal(p.field.axis[0], -1)
 })
-test('a closed Alpha forces a detour across live pavement while preserving access', () => {
-  const s = fresh(6, ['bypass', 'repave'])
-  const plan = airfield(s)
+test('a closed Alpha leaves a detour across live pavement', () => {
+  const plan = airfield(alone(6, ['bypass', 'repave']))
   for (const g of plan.stands) {
     const path = taxiRoute(plan, g, plan.runways[0], g.size, 'arrival')
     assert.ok(path.edges.every((e) => !e.closed))
@@ -68,95 +65,72 @@ test('a closed Alpha forces a detour across live pavement while preserving acces
       g.id !== 'C',
     )
   }
-  const p = s.planes[0]
-  ok(s, p, 'clear', 'B')
-  assert.ok(p.track.some((q) => q[1] > 2.8))
-  run(s, 22)
-  assert.equal(s.score, 125)
-  assert.equal(p.state, 'At gate')
 })
 test('homes west of an extended 27 receive departure, not arrival, noise', () => {
-  const s = fresh(11, ['estates', 'long', 'westbound'])
-  const city = masterPlan(s)
+  const s = alone(11, ['estates', 'long', 'westbound']),
+    city = masterPlan(s)
   assert.ok(!city.arrivalNoise.includes('09'))
   assert.ok(city.departureNoise.includes('09'))
-  const p = s.planes[0]
-  ok(s, p, 'clear', 'A')
-  run(s, 26)
+  const { a } = airfield(s).runways[0]
+  const p = standing(s, 'SK1', [a[0], a[1] - 1], { kind: 0, out: true, entry: { runway: '09', at: a } })
+  ok(s, p, 'launch')
+  until(s, () => !s.planes.includes(p))
+  assert.equal(s.stats.reports, 1)
   assert.equal(s.stats.fines, 0)
-  for (let i = 0; i < 3; i++) {
-    ok(s, p, 'service')
-    run(s, 3.1)
-  }
-  ok(s, p, 'clear')
-  run(s, 12)
-  assert.equal(s.stats.fines, 40)
 })
-
-test('a go-around follows the flight into holding, frees the gate and spends fuel', () => {
+test('a go-around starts where the plane is, ends in a loop and spends fuel', () => {
   for (const ratio of [0.03, 0.41, 0.74]) {
-    const s = fresh(15, ['parallel']),
-      [a, b] = s.planes
-    ok(s, a, 'clear', 'A')
-    tick(s, a.duration * ratio)
-    const fuel = a.fuel,
-      before = position(a)
-    ok(s, a, 'wave')
-    assert.deepEqual(position(a), before)
-    assert.equal(a.gate, undefined)
+    const s = alone(15, ['parallel']),
+      p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+    ok(s, p, 'fly', lineTo(s, p))
+    run(s, p.flight * ratio)
+    const { fuel } = p,
+      before = position(p)
+    ok(s, p, 'hold')
+    assert.deepEqual(position(p), before)
     assert.equal(s.stats.waveOffs, 1)
-    const join = position({ ...a, age: a.duration })
-    ok(s, b, 'clear', 'A')
-    tick(s, a.duration + 0.001)
-    assert.equal(a.state, 'Holding')
-    assert.ok(position(a).every((v, i) => Math.abs(v - join[i]) < 0.001))
-    assert.ok(a.fuel < fuel - 6)
-    run(s, 22)
-    ok(s, a, 'clear', 'B')
-    assert.deepEqual(approach(a, 0), a.start)
-    run(s, 23)
-    assert.equal(a.state, 'At gate')
+    until(s, () => p.state === 'Holding')
+    assert.ok(p.fuel <= fuel - 3)
+    ok(s, p, 'fly', lineTo(s, p))
+    assert.ok(approach(p, 0).every((v, i) => Math.abs(v - p.start[i]) < 1e-6))
   }
-  const s = fresh(),
-    p = s.planes[0]
-  ok(s, p, 'clear')
-  tick(s, p.duration * 0.76)
-  assert.match(command(s, p.id, 'wave', 1), /runway/)
-  assert.equal(p.gate, 'A')
+  const s = alone(1),
+    p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+  ok(s, p, 'fly', lineTo(s, p))
+  run(s, p.flight + 1)
+  no(s, p, 'hold', undefined, /Not in the air/)
 })
-test('a high-rise blocks a drawn path even if the final waypoint is on the legal side', () => {
-  const s = fresh(1, ['casino']),
-    p = s.planes[0]
-  assert.match(
-    command(s, p.id, 'draw', 1, [
-      [-23, 10],
-      [-19, 10],
-      [-15, 10],
-      [-25, -6],
-    ]),
-    /tower/,
-  )
-  assert.ok(!p.path)
-  ok(s, p, 'draw', [
-    [-27, -2],
-    [-23, -7],
-  ])
-  ok(s, p, 'clear')
+test('a new tower calls off a landing that it blocks', () => {
+  const s = alone(1),
+    p = holding(s, 'FL1', [5, 0], { fuel: 200 })
+  const path = [
+    [5, 0],
+    [4, 0],
+    [3, 1],
+    [2, 2],
+    [1, 2],
+    [0, 2],
+    [-1, 2],
+    [-2, 2],
+    [-3, 2],
+    [-4, 2],
+    [-5, 2],
+  ]
+  const goal = finalTile(airfield(s).runways[0])
+  while (path.at(-1)[1] > goal[1]) path.push([path.at(-1)[0], path.at(-1)[1] - 1])
+  Object.assign(p, { state: 'Flying' })
+  p.state = 'Holding'
+  ok(s, p, 'fly', { path: path.slice(0, 11) })
+  build(s, 'casino')
+  assert.equal(p.state, 'Inbound', 'sent to a loop nearby')
+  until(s, () => p.state === 'Holding')
 })
-test('a new tower calls off a committed conflicting approach and offers the other side', () => {
-  const s = fresh(1)
-  const p = s.planes[1]
-  ok(s, p, 'route', 1)
-  ok(s, p, 'clear', 'C')
-  run(s, 0.5)
-  const before = position(p)
-  s.phase = 'vote'
-  s.offers = ['casino']
-  startNextShift(s, ['casino'])
-  assert.equal(p.state, 'Going around')
-  assert.deepEqual(position(p), before)
-  assert.equal(p.gate, undefined)
-  run(s, 14)
-  assert.equal(p.state, 'Holding')
-  assert.equal(p.route, -1)
+test('gate crews and times follow projects and cards', () => {
+  const s = alone(1)
+  assert.equal(serviceCapacity(s, 'fuel'), 1)
+  assert.equal(serviceCapacity(alone(1, ['bypass', 'maintenance']), 'fuel'), 2)
+  const p = parked(s, 'FL1', 'B')
+  assert.equal(serviceSeconds(s, p), 3)
+  s.perks = { coffee: 2 }
+  assert.ok(Math.abs(serviceSeconds(s, p) - 3 / 1.3) < 1e-9)
 })

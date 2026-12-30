@@ -1,3 +1,11 @@
+import { facts } from '../airport/facts.js'
+import { events } from '../game/cards/events.js'
+import { perks } from '../game/cards/perks.js'
+import { strains } from '../game/cards/strains.js'
+import { canHeal } from '../game/cards/tools.js'
+import { kindOf, tierOf, tiers } from '../game/draft.js'
+import { bonus, cards, level, maxLevel, strain, strength } from '../game/effects.js'
+import { milestoneEvery } from '../game/pressure.js'
 import { proposal, terminalRoad } from '../airport/planning.js'
 import { projects } from '../airport/projects.js'
 import { airfield, onStrip } from '../airport/airfield.js'
@@ -131,33 +139,158 @@ export function describeChange(change) {
   }
   return parts.join(' · ')
 }
+const factList = (list) =>
+  '<ul class="facts">' +
+  list.map(({ text, good }) => '<li class="' + (good ? 'gain' : 'cost') + '">' + text + '</li>').join('') +
+  '</ul>'
+const rarity = (id) => ' <i class="tier ' + tierOf(id) + '">' + tiers[tierOf(id)].name + '</i>'
+export const roman = (n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n]
+const statNames = {
+  jobs: 'gate job speed',
+  fuel: 'fuel',
+  burn: 'circling time',
+  clocks: 'clock bonus',
+  speed: 'flying speed',
+  taxi: 'taxi speed',
+  gap: 'time between arrivals',
+}
+// How a perk adds to what the crew has already, for bonuses that share a number.
+function totals(state, id, next) {
+  const perk = perks[id]
+  if (perk.instant || !perk.stats) return ''
+  // Only bonuses that always apply, so leave out whatever this moment adds.
+  const calm = { ...state, time: 40, length: 75, lives: 2, now: {}, wakes: {}, planes: [] }
+  const after = { ...calm, perks: { ...state.perks, [id]: next } }
+  return Object.keys(statNames)
+    .map((key) => [statNames[key], bonus(calm, key), bonus(after, key)])
+    .filter(([, was, now]) => was && now !== was)
+    .map(([name, was, now]) => 'All ' + name + ': ' + signed(was) + ' → ' + signed(now))
+    .join('<br>')
+}
+const signed = (n) => (n < 0 ? '−' : '+') + Math.abs(Math.round(n)) + '%'
+function perkCard(state, id) {
+  const perk = perks[id],
+    has = level(state, id),
+    n = strength(perk, has + 1)
+  const list = [{ text: perk.text(n), good: true }]
+  if (perk.bad) list.push({ text: perk.bad(n), good: false })
+  const more = totals(state, id, has + 1)
+  return (
+    '<button id="' +
+    id +
+    '" class="mod ' +
+    kindOf(id) +
+    ' ' +
+    tierOf(id) +
+    '" aria-pressed="false"><span class="project-label">' +
+    (perk.bad ? 'Bargain' : 'Perk') +
+    rarity(id) +
+    '</span><b>' +
+    perk.name +
+    (has ? ' <i class="level">' + roman(has + 1) + '</i>' : '') +
+    '</b>' +
+    factList(list) +
+    '<div class="art" aria-hidden="true">' +
+    perk.art +
+    '</div>' +
+    (has ? '<small>Now: ' + perk.text(strength(perk, has)) + '</small>' : '') +
+    (more ? '<small class="total">' + more + '</small>' : '') +
+    '<span class="impact">' +
+    (perk.instant
+      ? 'Happens once'
+      : maxLevel(id) > 1
+        ? 'Level ' + (has + 1) + ' of ' + maxLevel(id)
+        : 'One level') +
+    '</span></button>'
+  )
+}
+// The trouble that comes whatever the crew picks.
+export function trouble(state) {
+  const { strain: worse, event } = state.drawn ?? {}
+  if (!worse && !event) return ''
+  let html = '<div class="trouble">'
+  if (worse) {
+    const n = strain(state, worse) + 1
+    html +=
+      '<div class="strain"><span class="project-label">From now on</span><b>' +
+      strains[worse].art +
+      ' ' +
+      strains[worse].name +
+      (n > 1 ? ' <i class="level">' + roman(n) + '</i>' : '') +
+      '</b><p>' +
+      strains[worse].text(n) +
+      '</p></div>'
+  }
+  if (event) {
+    const card = events[event]
+    html +=
+      '<div class="event"><span class="big" aria-hidden="true">' +
+      card.art +
+      '</span><div><span class="project-label">Next shift only</span><b>' +
+      card.name +
+      '</b>' +
+      factList([
+        ...(card.bad ?? []).map((text) => ({ text, good: false })),
+        ...(card.good ?? []).map((text) => ({ text, good: true })),
+      ]) +
+      '</div></div>'
+  }
+  return html + '</div>'
+}
 export function voteCard(state, id) {
+  if (cards[id]) return perkCard(state, id)
   const { before, after, change } = proposal(state, id)
   const item = projects[id]
-  const cost =
-    id === 'casino' && after.plan.runways[0].axis[0] < 0
-      ? 'The tower occupies the west approach. Your arrivals use the river.'
-      : id === 'casino'
-        ? 'The ' + (after.city.side > 0 ? 'south' : 'north') + ' approach to 09 closes.'
-        : item.cost
   return (
     '<button id="' +
     id +
     '" aria-pressed="false"><span class="project-label">' +
     item.group +
+    rarity(id) +
     '</span><b>' +
     item.name +
     '</b>' +
+    factList(facts(state, id)) +
     diagram(after, before) +
-    '<small>' +
-    item.benefit +
-    '</small><small class="trade">' +
-    cost +
-    '</small>' +
     '<span class="impact">' +
     (describeChange(change) || 'Inside existing boundaries') +
     '</span></button>'
   )
+}
+// How the finished shift went, and what the last project was worth.
+export function report(state) {
+  const { stats, mark, deal, added } = state
+  if (!mark) return ''
+  const items = [
+    [stats.landed - mark.landed, 'landed'],
+    [stats.launched - mark.launched, 'launched'],
+    [stats.ontime - mark.ontime, 'on time'],
+  ]
+  const lost = mark.lives - state.lives
+  const used = stats.used - mark.used
+  return (
+    '<div class="report">' +
+    items.map(([n, name]) => '<span><b>' + n + '</b> ' + name + '</span>').join('') +
+    (lost > 0 ? '<span class="bad"><b>−' + lost + '</b> ' + (lost > 1 ? 'lives' : 'life') + '</span>' : '') +
+    (deal && added?.length ? '<span>' + projects[deal].name + ' used by <b>' + used + '</b></span>' : '') +
+    '</div>'
+  )
+}
+export function milestone(state) {
+  if (!state.shift) return 'Every ' + milestoneEvery + ' shifts you get a life back.'
+  const left = milestoneEvery - (state.shift % milestoneEvery)
+  return left === milestoneEvery
+    ? '<b>Shift ' +
+        state.shift +
+        ' survived.</b> You get ' +
+        (canHeal(state) ? 'a life back.' : '2 diversions.')
+    : left + ' more shift' + (left === 1 ? '' : 's') + ' to the next bonus life.'
+}
+const collection = (levels) => {
+  const ids = Object.keys(levels ?? {})
+  if (!ids.length) return ''
+  const name = (id) => cards[id].art + ' ' + cards[id].name + (levels[id] > 1 ? ' ' + roman(levels[id]) : '')
+  return '<p>' + ids.map(name).join(' · ') + '</p>'
 }
 export function recap(state) {
   const { stats } = state,
@@ -167,18 +300,22 @@ export function recap(state) {
     [
       ['Landings', stats.landed],
       ['Departures', stats.launched],
+      ['On time', stats.ontime ?? 0],
+      ['Late, life lost', stats.late ?? 0],
       ['Diversions', stats.diverted],
       ['Go-arounds', stats.waveOffs ?? 0],
       ['Fuel losses', stats.lost],
-      ['De-iced', stats.treated],
-      ['Noise fines', stats.fines],
-      ['Reports', stats.reports ?? 0],
-      ['Quiet bonuses', stats.quiet ?? 0],
+      ['Crashes', stats.crashes ?? 0],
+      ['Bumps', stats.bumps ?? 0],
+      ...(stats.treated ? [['De-iced', stats.treated]] : []),
+      ...(stats.reports ? [['Noise reports', stats.reports]] : []),
       ...(stats.rush ? [['Rush launches', stats.rush]] : []),
     ]
       .map(([name, value]) => '<div><b>' + value + '</b>' + name + '</div>')
       .join('') +
     '</div>' +
+    collection(state.perks) +
+    collection(state.strains) +
     '<p>' +
     p.runways.length +
     ' runway' +

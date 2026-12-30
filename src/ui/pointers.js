@@ -2,6 +2,7 @@ import { ground } from '../render/scene.js'
 import { send } from './connection.js'
 import { placeOverlay } from './dom.js'
 import { openPanel } from './panels.js'
+import { nameOf } from './duties.js'
 import { session } from './session.js'
 
 // Everyone else's cursor on this map, and this cursor on everyone else's.
@@ -18,7 +19,7 @@ export function syncPointers(list) {
       peers.set(id, el)
     }
     el.world = [x, z]
-    el.textContent = 'P' + id + (flight ? ' · ' + flight : '')
+    el.textContent = nameOf(id) + (flight ? ' · ' + flight : '')
   }
 }
 export function dropPointers() {

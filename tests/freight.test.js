@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, tick, command, jobFor } from '../src/game/game.js'
-import { permittedGate, freeStands, servicePool, dispatchPlan } from '../src/game/movement.js'
+import { jobFor, tick } from '../src/game/game.js'
+import { freeStands, permittedGate, servicePool } from '../src/game/movement.js'
 import { airfield, standBy } from '../src/airport/airfield.js'
+import { alone, parked, run } from './helper.js'
 
-test('a mixed fleet shares runways but sends passenger heavies and cargo to different stands', () => {
-  const s = fresh(14, ['wide', 'cargo', 'sorting', 'parallel', 'stretch', 'deice'])
-  const plan = airfield(s)
-  s.phase = 'live'
+test('passenger heavies and cargo go to different gates', () => {
+  const s = alone(14, ['wide', 'cargo', 'sorting', 'parallel', 'stretch', 'deice'])
   // Advance through the normal demand generator, retiring the previous flight.
   const heavy = []
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     s.planes = []
     s.next = 0
     tick(s, 0.1)
@@ -20,44 +19,23 @@ test('a mixed fleet shares runways but sends passenger heavies and cargo to diff
     heavy.map((p) => p.freighter),
     [true, true, false],
   )
-  assert.deepEqual(
-    freeStands(s, heavy[0]).map((g) => g.id),
-    ['D', 'D2'],
-  )
-  assert.deepEqual(
-    freeStands(s, heavy[2]).map((g) => g.id),
-    ['A', 'C'],
-  )
-  const [cargo] = heavy
-  cargo.runway = '09R'
-  assert.ok(permittedGate(plan, cargo, standBy(plan, 'D2')))
-  const route = dispatchPlan(s, cargo, true, 'D2')
-  assert.ok(route.points.every(([, z]) => z > 1))
-  const departure = dispatchPlan(s, cargo, false, 'D2')
-  assert.equal(departure.dwell, 3)
-  assert.deepEqual(departure.points[departure.padIndex], [-12, -3.7])
+  const ids = (p) => freeStands(s, p).map((g) => g.id)
+  assert.deepEqual(ids(heavy[0]), ['D', 'D2'])
+  assert.deepEqual(ids(heavy[2]), ['A', 'C'])
+  assert.ok(permittedGate(airfield(s), heavy[0], standBy(airfield(s), 'D2')))
 })
-test('a baggage crew and two freight loaders can work on the same tick', () => {
-  const s = fresh(11, ['cargo', 'sorting'])
-  for (const [i, p] of s.planes.entries()) {
-    Object.assign(p, {
-      state: 'At gate',
-      gate: ['A', 'D', 'D2'][i],
-      step: 0,
-      freighter: i > 0,
-      kind: i ? 4 : 0,
-    })
-    assert.equal(servicePool(s, p), i ? 'loader' : 'bags')
-    assert.equal(jobFor(p), i ? 'Pallets' : 'Bags')
-    assert.equal(command(s, p.id, 'service', i + 1), undefined)
+test('a baggage crew and two freight loaders work at the same time', () => {
+  const s = alone(11, ['cargo', 'sorting'])
+  const planes = ['A', 'D', 'D2'].map((gate, i) =>
+    parked(s, 'P' + i, gate, { freighter: i > 0, kind: i ? 4 : 0 }),
+  )
+  assert.deepEqual(planes.map(servicePool), ['bags', 'loader', 'loader'])
+  assert.deepEqual(planes.map(jobFor), ['Bags', 'Pallets', 'Pallets'])
+  let together = 0
+  for (let i = 0; i < 150; i++) {
+    run(s, 0.1)
+    together = Math.max(together, planes.filter((p) => p.remaining && p.step === 0).length)
   }
-  assert.deepEqual(
-    s.planes.map((p) => p.remaining),
-    [3, 2, 2],
-  )
-  tick(s, 2.1)
-  assert.deepEqual(
-    s.planes.map((p) => p.step),
-    [0, 1, 1],
-  )
+  assert.ok(together >= 2)
+  assert.ok(planes.every((p) => p.step > 0))
 })

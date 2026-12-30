@@ -1,6 +1,7 @@
 import { masterPlan } from '../airport/planning.js'
 import { aircraftSize } from '../airport/airfield.js'
 import { has } from '../airport/projects.js'
+import { earn } from './cards/tools.js'
 
 // A movement can produce at most one letter, from the block with the
 // most exposed dwellings. Keep the parcel ID, rather than copying a city
@@ -17,31 +18,26 @@ export function communityImpact(s, kind, runway, outbound) {
   const [block] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
   return { permit, block, quiet: !block && !permit }
 }
+// How many reports or quiet movements it takes for the city to react.
+export const reportsFor = 3
+export const quietFor = 5
 export function communityLabel(s, impact) {
   if (!impact) return ''
-  if (impact.quiet) return '+20 quiet'
-  const n = impact.block ? (s.letters[impact.block] ?? 0) % 3 : 0
-  if (n === 2) return '−60 next'
-  if (impact.permit) return '−40 noise'
-  return n + '/3 reports'
+  if (impact.quiet) return 'Quiet'
+  const n = reports(s, impact) % reportsFor
+  return n === reportsFor - 1 ? '−1 diversion' : n + '/' + reportsFor + ' reports'
 }
+const reports = (s, impact) => s.letters[impact.block ?? 'permit'] ?? 0
 export function settleImpact(s, impact) {
-  if (!impact) return { points: 0, label: '' }
+  if (!impact) return ''
   if (impact.quiet) {
-    s.stats.quiet++
-    return { points: 20, label: ' · +20 quiet' }
+    if (++s.stats.quiet % quietFor) return ''
+    return earn(s) ? ' · quiet skies: +1 diversion' : ''
   }
-  let fine = impact.permit ? 40 : 0,
-    label = ''
-  if (impact.block) {
-    s.stats.reports++
-    const n = (s.letters[impact.block] ?? 0) + 1
-    s.letters[impact.block] = n
-    if (n % 3 === 0) fine = 60
-    label = ' · ' + (((n - 1) % 3) + 1) + '/3 reports'
-  }
-  // One movement never pays two fines for the same noise.
-  s.stats.fines += fine
-  if (fine) label += ' · −' + fine + ' noise'
-  return { points: -fine, label }
+  s.stats.reports++
+  const n = (s.letters[impact.block ?? 'permit'] = reports(s, impact) + 1)
+  if (n % reportsFor) return ' · noise report ' + (n % reportsFor) + '/' + reportsFor
+  s.stats.fines++
+  earn(s, -1)
+  return ' · noise complaint: −1 diversion'
 }

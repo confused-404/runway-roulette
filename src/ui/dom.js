@@ -36,6 +36,8 @@ const icons = {
   PlaneTakeoff,
 }
 export const $ = (id) => document.getElementById(id)
+// Text that somebody typed, made safe to put into HTML.
+export const escape = (text) => String(text).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 export const icon = (n) => '<i data-lucide="' + n + '"></i>'
 export const refreshIcons = () => createIcons({ icons })
 // Keep an element over its place on the map.

@@ -11,7 +11,6 @@ for (const mode of Object.keys(blueprints)) {
       shift: s.shift,
       remaining: Math.round(s.time),
       lives: s.lives,
-      points: s.score,
       landed: s.stats.landed,
       launched: s.stats.launched,
       commands,

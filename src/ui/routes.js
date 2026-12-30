@@ -1,186 +1,315 @@
-import { aircraftSize, airfield, portalsFor } from '../airport/airfield.js'
-import { curve, sideFor, simplify } from '../game/flight.js'
-import { airborne, towerConflict } from '../game/game.js'
-import { chosenRunway, dispatchPlan, taxiIntent } from '../game/movement.js'
-import { coordinate, dist } from '../geometry/geometry.js'
-import { cameraVersion, ground, screen } from '../render/scene.js'
+import { airfield, stripBy } from '../airport/airfield.js'
+import {
+  center,
+  extend,
+  finalTile,
+  heading,
+  joins,
+  nearestTile,
+  same,
+  sideOf,
+  tileAt,
+  tiles,
+} from '../game/airspace.js'
+import { curve, facing, loop, position } from '../game/flight.js'
+import { compatibleRunways, gateReason, gateTaken } from '../game/movement.js'
+import { aheadOf, climbTile, lineReason } from '../game/steer.js'
+import {
+  entryAt,
+  extendRoute,
+  nodesOf,
+  origins,
+  groundAt,
+  routeReason,
+  standAt,
+  stillAhead,
+  taxiTrack,
+} from '../game/taxiing.js'
+import {
+  depotReach,
+  extendTruck,
+  network,
+  truckAt,
+  truckNames,
+  truckOrigins,
+  truckReason,
+} from '../game/trucks.js'
+import { dist, pointDistance } from '../geometry/geometry.js'
+import { ground, screen } from '../render/scene.js'
 import { select, send } from './connection.js'
 import { $ } from './dom.js'
+import { gesture } from './duties.js'
 import { openPanel } from './panels.js'
-import { session } from './session.js'
+import { session, toast } from './session.js'
+import { hideGrid, showGrid } from './sky.js'
+import { play } from './sound.js'
 
-// The line a flight will follow, in the air and on the ground, and the
-// gestures that draw a new one.
+// The line somebody is drawing right now, for a plane in the air, a plane on
+// the ground or a truck. lines.js shows the lines that are already in use.
 const sketch = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 sketch.id = 'sketch'
-document.body.append(sketch)
-sketch.innerHTML = '<path class="outline"/><path class="line"/><path class="flow"/>'
+sketch.innerHTML =
+  '<path class="outline"/><path class="line"/><path class="flow"/><circle class="end" r="9"/>'
 $('flights').before(sketch)
-function showRoute(d = '') {
-  if (sketch.firstChild.getAttribute('d') === d) return
-  for (const path of sketch.children) path.setAttribute('d', d)
-}
-const project = (v) =>
-  screen(v.x, v.z, v.y)
-    .map((n) => n.toFixed(1))
-    .join(' ')
-function showFlight(p) {
-  const course = curve(p)
-  const blocked = !!(p.path && airborne(p) && towerConflict(session.state, p, course))
-  sketch.classList.toggle('blocked', blocked)
-  const segments = course.curves
-  let d = 'M' + project(segments[0].v0)
-  for (const { v1, v2, v3 } of segments) d += ' C' + [v1, v2, v3].map(project).join(' ')
-  showRoute(d)
-}
-const groundTrace = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-groundTrace.id = 'ground-trace'
-groundTrace.innerHTML =
-  '<defs><mask id="plane-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="white"/><circle id="plane-cut" fill="black"/></mask></defs><g mask="url(#plane-mask)"><path class="outline"/><path class="line"/><path class="flow"/></g><g/>'
-const cut = groundTrace.querySelector('#plane-cut')
-sketch.before(groundTrace)
-let hoverGate = null,
-  taxiKey = '',
-  drawing = false
-export const hover = (gate) => {
-  hoverGate = gate
-}
-export const unhover = (gate) => {
-  if (hoverGate === gate) hoverGate = null
-}
-function clearTrace() {
-  if (!taxiKey) return
-  taxiKey = ''
-  groundTrace.hidden = true
-  groundTrace.style.display = 'none'
-  $('taxi-eta').hidden = true
-}
-function showTaxi(p, intent, arrival = false, gate = p.gate, sketching = false) {
-  const frozen = ['Landing', 'Taxiing', 'Departing'].includes(p.state)
-  const key = JSON.stringify([
-    airfield(session.state).key,
-    p.id,
-    p.runway,
-    p.state,
-    p.short,
-    gate,
-    intent,
-    sketching,
-    cameraVersion(),
-  ])
-  if (key === taxiKey) return
-  const path = frozen
-    ? { points: p.track, taxiTime: p.travel, dwell: p.wait }
-    : dispatchPlan(session.state, p, arrival, gate, p.short, [], intent)
-  if (!path?.points?.length) {
-    clearTrace()
-    return
-  }
-  taxiKey = key
-  const d =
-    'M' +
-    path.points
-      .map(([x, z]) =>
-        screen(x, z, 0.2)
-          .map((v) => v.toFixed(1))
-          .join(' '),
-      )
-      .join(' L')
-  for (const el of groundTrace.querySelectorAll('path')) el.setAttribute('d', d)
-  groundTrace.style.display = ''
-  groundTrace.hidden = false
-  const r = chosenRunway(airfield(session.state), p)
-  const portals = portalsFor(r, aircraftSize(p.kind), arrival)
-  groundTrace.lastChild.innerHTML = sketching
-    ? portals
-        .map((at) => {
-          const [x, y] = screen(...at, 0.3)
-          return (
-            '<circle cx="' +
-            x +
-            '" cy="' +
-            y +
-            '" r="6" fill="' +
-            (dist(at, path.portal) < 0.001 ? '#fff3ca' : '#152e42') +
-            '" stroke="#ffd66d" stroke-width="2"/>'
-          )
-        })
-        .join('')
+const end = sketch.lastChild
+function show(points = [], bad = false) {
+  const d = points.length
+    ? 'M' +
+      points
+        .map((q) =>
+          screen(q[0], q[2], q[1])
+            .map((n) => n.toFixed(1))
+            .join(' '),
+        )
+        .join(' L')
     : ''
-  const eta = $('taxi-eta')
-  eta.hidden = frozen
-  if (!frozen) {
-    const label = arrival ? 'Gate ' + gate : path.fast ? 'Inner junction' : 'Full length'
-    eta.textContent =
-      label +
-      ' · ' +
-      (path.taxiTime + path.dwell).toFixed(1) +
-      's taxi' +
-      (path.dwell ? ' incl. de-ice' : '') +
-      (sketching ? ' · Release to plan' : '')
-  }
+  for (const el of sketch.querySelectorAll('path')) el.setAttribute('d', d)
+  sketch.classList.toggle('blocked', bad)
+  end.style.display = points.length ? '' : 'none'
+  if (!points.length) return
+  const q = points.at(-1),
+    [x, y] = screen(q[0], q[2], q[1])
+  end.setAttribute('cx', x)
+  end.setAttribute('cy', y)
 }
-export function beginRoute(e, id, gate = null) {
-  const p = session.state.planes.find((a) => a.id === id)
-  if (!p || e.button !== 0 || !['At gate', 'Inbound', 'Holding'].includes(p.state)) return
-  const el = e.currentTarget,
-    points = [[e.clientX, e.clientY]]
-  let plan
-  el.setPointerCapture(e.pointerId)
-  el.onpointermove = (ev) => {
-    const last = points.at(-1)
-    if (Math.hypot(ev.clientX - last[0], ev.clientY - last[1]) < (drawing ? 3 : 7)) return
-    drawing = true
-    points.push([ev.clientX, ev.clientY])
-    const current = session.state.planes.find((a) => a.id === id)
-    if (!current) return
-    if (p.state === 'At gate' || gate) {
-      const stroke = simplify(points, 5).map((a) => {
-        const [x, z] = ground(...a)
-        return coordinate([Math.max(-38, Math.min(38, x)), Math.max(-23, Math.min(23, z))])
-      })
-      plan = taxiIntent(airfield(session.state), current, !!gate, gate || p.gate, stroke)
-      showTaxi(current, plan, !!gate, gate || p.gate, true)
-      if (!gate) showRoute()
-    } else {
-      plan = simplify(points, 15).map((a) => {
-        const [x, z] = ground(...a)
-        return [Math.max(-34, Math.min(34, x)), Math.max(-19, Math.min(19, z + 1.08))]
-      })
-      showFlight({ ...current, path: plan, route: sideFor(current, plan.at(-1)) })
+show()
+let dragged = null
+export const dragging = () => dragged
+const flat = (points) => points.map(([x, z]) => [x, 0.3, z])
+const find = (id) =>
+  session.state?.planes.find((p) => p.id === id) ?? session.state?.trucks.find((t) => t.id === id)
+
+// Each kind of drawing keeps a path, and answers for a place of the pointer:
+//   { points, reason, advice, order }  with the order to send on release
+function airLine(id, planned) {
+  let path
+  return ([px, py]) => {
+    const s = session.state,
+      p = find(id),
+      plan = airfield(s)
+    if (!p) return null
+    const at = ground(px, py, loop.height)
+    const strips = p.out ? [] : compatibleRunways(plan, p)
+    // Before takeoff the line begins where the flight will turn up.
+    const from = planned ? center(climbTile(stripBy(plan, p.entry?.runway ?? p.runway))) : null
+    if (!path) {
+      const [x, , z] = from ? [from[0], 0, from[1]] : position(p)
+      path = [nearestTile([x, z])]
+    }
+    if (!planned) path = aheadOf(p, path)
+    // Pointing at a runway means the tile in front of it.
+    const over = strips.find((r) => pointDistance(ground(px, py), r.a, r.b) < r.width / 2 + 0.2)
+    const before = path.at(-1)
+    path = extend(s, path, over ? finalTile(over) : tileAt(at))
+    const last = path.at(-1)
+    if (!same(before, last)) play('snap')
+    const strip = strips.find((r) => same(finalTile(r), last)),
+      lands = strip && (path.length < 2 || joins(strip, heading(path.at(-2), last)))
+    const reason = lineReason(s, p, path, lands ? strip : null)
+    const leave = p.out && sideOf(last) === p.side ? p.side : undefined
+    const next = {
+      ...p,
+      state: lands ? 'Landing' : 'Flying',
+      field: lands ? strip : p.field,
+      start: from ? [from[0], loop.height, from[1]] : position(p),
+      heading: from ? (p.field ?? plan.runways[0]).axis : facing(p),
+      tiles: path,
+      leave,
+      age: 0,
+    }
+    showGrid({
+      at,
+      path,
+      runways: strips.map((r) => ({ ...r, chosen: r === strip && lands })),
+      exits: p.out ? tiles.filter((tile) => sideOf(tile) === p.side) : [],
+      clash: reason ? last : null,
+    })
+    return {
+      points: curve(next)
+        .getSpacedPoints(12 + path.length * 8)
+        .map((v) => v.toArray()),
+      reason,
+      advice: lands
+        ? 'Release to land on ' + strip.label
+        : strip
+          ? 'Come in the way the runway points · Release to circle here'
+          : leave
+            ? 'Release to leave by the ' + leave
+            : 'Release to circle here',
+      order: ['fly', { path, ...(lands ? { runway: strip.id } : {}) }],
     }
   }
-  el.onpointercancel = () => {
-    plan = undefined
-  }
-  el.onlostpointercapture = () => {
-    el.onpointermove = null
-    el.onlostpointercapture = null
-    drawing = false
-    if (plan === undefined || openPanel()) return
-    if (gate) {
-      el.dragEnd = performance.now()
-      hoverGate = null
+}
+function groundLine(id) {
+  let path = []
+  return ([px, py]) => {
+    const s = session.state,
+      old = find(id),
+      plan = airfield(s)
+    if (!old) return null
+    nodesOf(plan.graph)
+    const p = old.state === 'At gate' ? { ...old, out: true } : old
+    // The plane may have moved on since the drag began.
+    const starts = origins(plan.graph, groundAt(p))
+    path = stillAhead(path, starts)
+    if (path.length && !starts.includes(path[0])) path = []
+    const before = path.at(-1)
+    const at = ground(px, py, 0.3)
+    path = extendRoute(plan, p, path, at)
+    // Pointing at a gate that the line cannot lead to: say why.
+    const aim = !p.out && plan.stands.find((g) => dist(g.at, at) < 1.2)
+    if (aim && !(path.length && standAt(plan, path.at(-1).at) === aim)) {
+      const [x, z] = groundAt(p)
+      return {
+        points: flat([[x, z], ...path.map((n) => n.at)]),
+        reason: gateReason(s, p, aim) || 'Taxiway too narrow for this flight',
+      }
     }
-    select(id)
-    send(gate || p.state === 'At gate' ? 'taxi' : 'draw', id, plan)
+    if (!path.length) return { points: [], advice: 'Draw along the taxiways' }
+    const last = path.at(-1)
+    if (before !== last) play('snap')
+    const list = path.map((n) => n.index),
+      gate = standAt(plan, last.at),
+      strip = p.out && entryAt(plan, last.at)
+    const reason = routeReason(s, p, list)
+    const track = reason === 'Invalid taxi route' ? path.map((n) => n.at) : taxiTrack(s, p, list).track
+    return {
+      points: flat(track),
+      reason,
+      advice: gate
+        ? 'Release for gate ' + gate.id
+        : strip
+          ? 'Release for runway ' + strip.label
+          : 'Release to stop here',
+      order: ['taxi', { nodes: list }],
+    }
   }
 }
-// Cut the taxi line where it passes under the selected aircraft.
-export function maskPlane(p, x, y, r) {
-  cut.setAttribute('cx', x)
-  cut.setAttribute('cy', y)
-  cut.setAttribute('r', airborne(p) ? 0 : r * 0.95)
+function truckLine(id) {
+  let path = []
+  return ([px, py]) => {
+    const s = session.state,
+      t = find(id),
+      plan = airfield(s),
+      net = network(plan)
+    if (!t) return null
+    const starts = truckOrigins(net, t)
+    path = stillAhead(path, starts)
+    if (path.length && !starts.includes(path[0])) path = []
+    const before = path.at(-1)
+    path = extendTruck(plan, t, path, ground(px, py, 0.3))
+    if (!path.length) return { points: [], advice: 'Draw along the roads and taxiways' }
+    const last = path.at(-1)
+    if (before !== last) play('snap')
+    const list = path.map((n) => n.index)
+    const bay = [...net.bays].find(([, at]) => dist(at, last.at) < 0.05)
+    return {
+      points: flat([truckAt(t).at, ...path.map((n) => n.at)]),
+      reason: truckReason(s, t, list),
+      advice:
+        truckNames[t.kind] +
+        ' truck · ' +
+        (bay
+          ? 'Release for gate ' + bay[0]
+          : dist(last.at, net.depot) < depotReach
+            ? 'Release to refill'
+            : 'Release to stop here'),
+      order: ['drive', { nodes: list }],
+    }
+  }
 }
-export function updateRoutes(plane, gateShown) {
-  if (drawing) return
-  if (plane && ['Inbound', 'Holding', 'Landing', 'Going around'].includes(plane.state)) showFlight(plane)
-  else showRoute()
-  if (plane?.state === 'At gate') showTaxi(plane, plane.taxi)
-  else if (airborne(plane) && (hoverGate || plane.taxi)) {
-    const gate = hoverGate || plane.taxi.gate
-    if (gateShown(gate)) showTaxi(plane, plane.taxi, true, gate)
-    else clearTrace()
-  } else if (plane?.track) showTaxi(plane, null)
-  else clearTrace()
+// Ramp picks a gate by dropping a line on it.
+function gateLine(id) {
+  return ([px, py]) => {
+    const s = session.state,
+      p = find(id),
+      at = ground(px, py, 0.3)
+    if (!p) return null
+    const [gate] = airfield(s).stands.toSorted((a, b) => dist(a.at, at) - dist(b.at, at))
+    const [x, y, z] = position(p)
+    if (dist(gate.at, at) > 2)
+      return {
+        points: [
+          [x, y, z],
+          [at[0], 0.3, at[1]],
+        ],
+        advice: 'Drag to a gate',
+      }
+    const reason = gateReason(s, p, gate)
+    return {
+      points: [[x, y, z], ...flat([gate.at])],
+      reason,
+      advice: gateTaken(s, gate.id)
+        ? 'Gate ' + gate.id + ' is still taken · Release to use it next'
+        : 'Release for gate ' + gate.id,
+      order: ['gate', gate.id],
+    }
+  }
 }
+const kinds = {
+  air: (id) => airLine(id, false),
+  plan: (id) => airLine(id, true),
+  taxi: groundLine,
+  truck: truckLine,
+  gate: gateLine,
+}
+// Start a drag from a plane's label, its loop or a truck.
+export function beginRoute(e, id) {
+  const s = session.state,
+    p = s && find(id)
+  if (!p || e.button !== 0 || s.phase !== 'live' || dragged) return
+  const kind = gesture(s, p)
+  if (!kind) return
+  const from = [e.clientX, e.clientY],
+    el = e.currentTarget
+  let last = from,
+    line,
+    now
+  const draw = () => {
+    now = line(last)
+    if (!now) return
+    show(now.points, !!now.reason)
+    session.advice = now.reason || now.advice
+  }
+  const move = (ev) => {
+    last = [ev.clientX, ev.clientY]
+    if (!line) {
+      if (Math.hypot(last[0] - from[0], last[1] - from[1]) < 7) return
+      line = kinds[kind](id)
+      dragged = id
+      select(id)
+    }
+    draw()
+  }
+  // The plane moves while the pointer rests.
+  const timer = setInterval(() => line && draw(), 100)
+  const stop = (ev) => {
+    clearInterval(timer)
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', stop)
+    window.removeEventListener('pointercancel', stop)
+    dragged = null
+    session.advice = ''
+    hideGrid()
+    show()
+    if (!line) return
+    if (el?.classList) el.dragEnd = performance.now()
+    if (ev.type === 'pointercancel' || openPanel()) return
+    if (now?.reason && !now.order) {
+      toast(now.reason)
+      play('denied')
+    }
+    if (!now?.order) return
+    send(now.order[0], id, now.order[1])
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', stop)
+  window.addEventListener('pointercancel', stop)
+}
+// A loop on the map is a handle for the plane that flies it.
+document.addEventListener('pointerdown', (e) => {
+  const id = e.target.dataset?.loop
+  if (!id || e.button !== 0) return
+  select(id)
+  beginRoute(e, id)
+})

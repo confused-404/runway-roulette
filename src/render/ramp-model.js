@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { standBy } from '../airport/airfield.js'
 import { clamp, unit } from '../geometry/geometry.js'
-import { treating, servicePool } from '../game/movement.js'
+import { servicePool } from '../game/movement.js'
+import { position } from '../game/flight.js'
+import { truckAt } from '../game/trucks.js'
 
 // One streaming instance buffer covers every service vehicle, hose, cargo
 // cart, beacon and ice particle. Motion is derived from server timers.
@@ -18,7 +20,7 @@ const ease = (t) => {
   return t * t * (3 - 2 * t)
 }
 export function rampAnimation(scene) {
-  const capacity = 560
+  const capacity = 1400
   const pool = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), capacity)
   pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
   pool.frustumCulled = false
@@ -41,7 +43,7 @@ export function rampAnimation(scene) {
   // Stand-relative coordinates. The terminal is behind the parked nose and
   // the taxi lane lies in the direction of positive longitudinal distance.
   function drawService(s, p, g, t) {
-    const mode = servicePool(s, p)
+    const mode = servicePool(p)
     const fuel = mode === 'fuel',
       tug = mode === 'tug',
       cargo = mode === 'loader'
@@ -116,6 +118,74 @@ export function rampAnimation(scene) {
       }
     }
   }
+  // A truck on its way, seen from above: a cab, a body in its own colour and
+  // a flashing light.
+  const bodies = { bags: paint, loader: gold, fuel: white, tug: 0xffa21c, rescue: 0xe23b32 }
+  const headings = new Map()
+  function drawTruck(t, later) {
+    const { at, on, toward, from } = truckAt(t, later)
+    if (on === 'tunnel') return
+    if (toward) headings.set(t.id, Math.atan2(toward[1] - from[1], toward[0] - from[0]))
+    const a = headings.get(t.id) ?? 0,
+      c = Math.cos(a),
+      d = Math.sin(a)
+    const local = (x, y, z, w, h, l, color) =>
+      box(at[0] + x * c - z * d, y, at[1] + x * d + z * c, w, h, l, color, a)
+    local(0, 0.2, 0, 0.52, 0.08, 0.27, ink)
+    local(-0.08, 0.3, 0, 0.34, 0.16, 0.27, bodies[t.kind])
+    local(0.17, 0.31, 0, 0.16, 0.18, 0.25, t.kind === 'rescue' ? white : orange)
+    local(0.2, 0.39, 0, 0.09, 0.07, 0.22, glass)
+    if (t.kind === 'fuel') local(-0.08, 0.41, 0, 0.32, 0.06, 0.17, orange)
+    local(0.1, 0.45, 0, 0.06, 0.05, 0.06, clock % 0.5 < 0.25 ? gold : 0xff5a3c)
+  }
+  // Debris and smoke where something crashed.
+  function smoke([x, z], size) {
+    for (let i = 0; i < 5; i++)
+      box(
+        x + Math.sin(i * 2.4) * 0.5 * size,
+        0.27,
+        z + Math.cos(i * 2.4) * 0.4 * size,
+        0.3,
+        0.14,
+        0.2,
+        i % 2 ? white : ink,
+        i,
+      )
+    for (let i = 0; i < 9; i++) {
+      const k = (clock * 0.45 + i * 0.111) % 1,
+        w = (0.16 + 0.42 * k) * size
+      box(
+        x + 0.5 * k + Math.sin(i * 7) * 0.16,
+        0.4 + 1.9 * k * size,
+        z + Math.cos(i * 5) * 0.16,
+        w,
+        w,
+        w,
+        k < 0.2 ? orange : 0x56616a,
+        k * 3 + i,
+      )
+    }
+  }
+  // The moment of the crash: a ball of parts flying apart.
+  let boom = 0,
+    blast
+  function explode(age, [x, z]) {
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4,
+        far = (0.6 + (i % 5) * 0.55) * (1 - (1 - age) ** 3),
+        w = 0.62 * (1 - age) * (0.6 + (i % 3) * 0.3)
+      box(
+        x + Math.cos(a) * far,
+        blast.y + 1.6 * age * (i % 4) * 0.4,
+        z + Math.sin(a) * far,
+        w,
+        w,
+        w,
+        [gold, orange, white, 0xe23b32][i % 4],
+        age * 5 + i,
+      )
+    }
+  }
   function spray(p) {
     for (let i = 0; i < 24; i++) {
       const step = (clock * 1.47 + i * 0.173) % 1
@@ -136,10 +206,20 @@ export function rampAnimation(scene) {
   }
   return (s, planes, plan, now) => {
     if (last !== s) {
+      if (last && s.fx?.[2] && s.fx[0] !== last.fx?.[0]) {
+        boom = now
+        const [x, z] = s.fx[2]
+        // In the air it happens at the height of the planes nearby.
+        const high = last.planes.some((p) => {
+          const [px, y, pz] = position(p)
+          return y > 1.5 && Math.hypot(px - x, pz - z) < 2
+        })
+        blast = { at: [x, z], y: high ? 3.6 : 0.5, size: s.fx[1] === 'crash' ? 1 : 0 }
+      }
       last = s
       received = now
     }
-    const moving = !['paused', 'vote', 'over'].includes(s.phase)
+    const moving = !['lobby', 'paused', 'vote', 'brief', 'over'].includes(s.phase)
     if (moving) clock += Math.min(0.15, now - (prev ?? now))
     prev = now
     const offset = s.phase === 'live' ? Math.min(0.1, now - received) : 0
@@ -149,8 +229,17 @@ export function rampAnimation(scene) {
         const gate = standBy(plan, p.gate)
         if (gate) drawService(s, p, gate, clamp(1 - (p.remaining - offset) / p.duration))
       }
-      if (treating(p)) spray(p.track[p.padIndex])
+      const [x, , z] = position(p)
+      if (p.pause) spray([x, z])
+      if (p.stuck) smoke([x, z], 0.55)
     }
+    for (const t of s.trucks ?? []) {
+      const works = planes.some((p) => p.id === t.job && p.remaining > 0)
+      if (!works) drawTruck(t, offset)
+      if (t.stuck) smoke(truckAt(t).at, 0.4)
+    }
+    for (const w of s.wrecks ?? []) smoke(w.at, 1)
+    if (blast?.size && now - boom < 1.1) explode((now - boom) / 1.1, blast.at)
     // A turning beacon and a windsock make the operating direction legible
     // even before the first arrival. They remain inside the tower compound.
     const tower = plan.facilities.find((f) => f.kind === 'tower')

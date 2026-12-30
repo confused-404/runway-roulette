@@ -1,17 +1,20 @@
 import '@fontsource/lilita-one/latin-400.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
-import { airfield } from '../airport/airfield.js'
-import { airborne, busy, maxShifts } from '../game/game.js'
-import { freeStands } from '../game/movement.js'
+import { maxShifts } from '../game/game.js'
 import { render } from '../render/scene.js'
 import { workshopFrame } from './planner.js'
 import { connect, listen } from './connection.js'
 import { $ } from './dom.js'
 import { updateHud } from './hud.js'
-import { gateShown, placePins, updatePins } from './map-pins.js'
-import { maskPlane, updateRoutes } from './routes.js'
-import { placeTag, updateTags } from './tags.js'
+import { updateMods } from './mod-badges.js'
+import { placePins, updatePins } from './map-pins.js'
+import { needsMe } from './duties.js'
+import { alarmed, placeLines, updateLines } from './lines.js'
+import { placeEdges } from './edge-arrows.js'
+import { placeSky, updateSky } from './sky.js'
+import { hear } from './sound.js'
+import { placeTag, placeTrucks, updateTags } from './tags.js'
 import { dropPointers, placePointers, syncPointers } from './pointers.js'
 import { updateLayers } from './layers.js'
 import { closePanel, openPanel } from './panels.js'
@@ -19,8 +22,8 @@ import { resetPhase, updatePhase } from './phase-panels.js'
 import { lobby, lost, workshop } from './lobby.js'
 import { currentToast, flight, session, toast } from './session.js'
 import './controls.js'
-import './sound.js'
 
+let heard
 listen({
   pointers: syncPointers,
   lost,
@@ -37,8 +40,13 @@ listen({
   game() {
     const s = session.state,
       p = flight()
+    hear(heard, s)
+    heard = s
     dropPointers()
+    updateSky(s, session.selected)
+    updateLines(s)
     updateHud(s, p)
+    updateMods(s)
     updateTags(s)
     updatePins(s, p)
     updatePhase()
@@ -47,15 +55,14 @@ listen({
 
 // The most useful thing to say right now, if anything.
 function hint(s, p, now) {
+  if (session.advice) return session.advice
   const said = currentToast(now)
   if (said) return said
+  const [alarm] = alarmed()
+  if (alarm && alarm.ids.includes(p?.id)) return alarm.ids.join(' and ') + ' are about to touch'
   if (s.ttl > 0) return s.notice
-  const wake = s.wakes[p?.runway]
-  if (wake > 0) return 'Wake turbulence • ' + Math.ceil(wake) + 's'
-  if (airborne(p) && !freeStands(s, p).length) return 'No free compatible stand · Launch a departure'
-  if (s.phase === 'ready') return 'Drag a flight to draw or pick an approach · Click a gate to land'
-  if (s.time <= 15 && s.shift < maxShifts(s)) return 'Board in ' + Math.ceil(s.time) + 's'
-  if (busy(s) && airfield(s).runways.length === 1) return 'Runway busy • ' + busy(s).id
+  if (s.shift === 1 && p && !p.out && needsMe(s, p)) return 'Drag from ' + p.id + ' to draw its line'
+  if (s.time <= 10 && s.shift < maxShifts(s)) return 'Shift ends in ' + Math.ceil(s.time) + 's'
   return ''
 }
 function frame(t) {
@@ -68,18 +75,12 @@ function frame(t) {
   }
   updateLayers(s)
   $('toast').textContent = hint(s, flight(), t)
-  render(
-    s.planes,
-    session.selected,
-    t / 1000,
-    (p, x, y, r) => {
-      if (p.id === session.selected) maskPlane(p, x, y, r)
-      placeTag(p.id, x, y, r)
-    },
-    s,
-  )
-  updateRoutes(flight(), gateShown)
+  render(s.planes, session.selected, t / 1000, (p, x, y, r) => placeTag(p.id, x, y, r), s)
   placePins()
+  placeSky()
+  placeEdges(s)
+  placeLines()
+  placeTrucks(s)
   placePointers()
 }
 requestAnimationFrame(frame)

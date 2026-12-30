@@ -5,10 +5,27 @@ export const session = {
   selected: undefined,
   me: undefined,
   crew: [],
+  // What a drag in progress would do, shown in place of other messages.
+  advice: '',
   code: location.hash.slice(1).toUpperCase(),
 }
-export const flight = () => session.state?.planes.find((p) => p.id === session.selected)
+// The selected plane or truck.
+export const flight = () =>
+  session.state && [...session.state.planes, ...session.state.trucks].find((p) => p.id === session.selected)
 
+// The name this browser used last.
+export function myName() {
+  try {
+    return localStorage.getItem('runway-name') ?? ''
+  } catch {
+    return ''
+  }
+}
+export function rememberName(name) {
+  try {
+    localStorage.setItem('runway-name', name.trim())
+  } catch {}
+}
 let message = '',
   until = 0
 export function toast(text) {
