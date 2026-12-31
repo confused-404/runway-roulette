@@ -2,6 +2,7 @@ import { events } from './cards/events.js'
 import { perks } from './cards/perks.js'
 import { strains, strainLevels } from './cards/strains.js'
 import { luck, roll } from './chance.js'
+import { glance, tellChange } from './tells.js'
 
 // The rules engine for cards. Three groups act on the same numbers:
 //   perks    good, permanent, chosen by vote. Repeats raise their level
@@ -87,8 +88,16 @@ export const bonus = sum
 // it did something, and the label names those that did.
 export function fire(s, happening, p, e = {}) {
   const did = []
-  for (const id of owned(s)) if (perks[id].on?.[happening]?.(s, p, e, power(s, id))) did.push(perks[id].art)
-  if (events[s.event]?.on?.[happening]?.(s, p, e)) did.push(events[s.event].art)
+  const run = (id, card, n) => {
+    const act = card?.on?.[happening]
+    if (!act) return
+    const before = glance(s)
+    if (!act(s, p, e, n)) return
+    did.push(card.art)
+    tellChange(s, card.art, before, { card: id, by: p?.id })
+  }
+  for (const id of owned(s)) run(id, perks[id], power(s, id))
+  run(s.event, events[s.event])
   return did.length ? ' ' + did.join('') : ''
 }
 

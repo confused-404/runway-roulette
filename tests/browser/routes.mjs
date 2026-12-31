@@ -39,6 +39,7 @@ try {
   await page.waitForSelector('.tag:has-text("BB2")')
   await drag(page, 'AA1', row.map(center))
   await drag(page, 'BB2', row.toReversed().map(center))
+  await run(0.2)
   assert.deepEqual(
     game.planes.map((q) => q.state),
     ['Flying', 'Flying'],

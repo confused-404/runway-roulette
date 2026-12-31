@@ -1165,13 +1165,62 @@ dialog .trouble b {
 .trouble .event {
   animation: turn 0.5s 1.4s backwards ease-out;
 }
-dialog .offers {
+dialog:not(.reveal) .offers {
   transition: opacity 0.4s;
 }
 dialog.reveal .offers,
 dialog.reveal #votes {
   opacity: 0;
   pointer-events: none;
+}
+#tells {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#tells > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.tell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  filter: drop-shadow(0 3px 5px #0009);
+}
+.tell span {
+  font-size: 38px;
+  line-height: 1;
+}
+.tell b,
+.gain {
+  font: 900 15px system-ui;
+  background: #ffdf57;
+  color: #102b40;
+  border-radius: 1em;
+  padding: 0.12em 0.6em;
+}
+.gain {
+  background: #102b40;
+  color: #7dffb4;
+  border: 2px solid #7dffb4;
+}
+.spark {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff6c2;
+  box-shadow: 0 0 14px 6px #ffdf57;
+}
+.mark.wake {
+  color: #a8ecff;
+  border-color: #a8ecff;
+}
+#relics .live {
+  box-shadow: 0 0 12px 3px #7dffb4;
 }
 #mods .event {
   border-color: #b48cff;

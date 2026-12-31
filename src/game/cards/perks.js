@@ -681,7 +681,7 @@ export const perks = {
     tier: 'uncommon',
     base: 1,
     max: 3,
-    when: (s) => s.strains?.mayday > 0 || s.event === 'mayday',
+    when: (s) => s.strains?.engines > 0 || s.event === 'mayday',
     text: (n) =>
       'Landing a Mayday finishes all running gate jobs and makes the next ' +
       (n > 1 ? n : 'one') +

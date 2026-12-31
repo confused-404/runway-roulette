@@ -5,12 +5,18 @@ import { actions, needsMe } from './duties.js'
 import { closePanel, dialog, openPanel, show } from './panels.js'
 import { flight, session } from './session.js'
 
-dialog.oncancel = (e) => {
+function dismiss(e) {
   e.preventDefault()
   const panel = openPanel()
   if (['help', 'crew'].includes(panel)) closePanel()
   else if (panel === 'paused') send('pause')
 }
+dialog.oncancel = dismiss
+// Browsers let a repeated Escape close any dialog, unless the key itself is
+// caught. A vote has to stay until the room closes it.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && dialog.open) dismiss(e)
+})
 $('team').onclick = crewPanel
 $('help').onclick = () =>
   show(

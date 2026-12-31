@@ -1,3 +1,4 @@
+import { airfield } from '../airport/airfield.js'
 import { along } from '../geometry/geometry.js'
 import { warnings } from '../game/collisions.js'
 import { position, rollout } from '../game/flight.js'
@@ -90,6 +91,15 @@ export function updateLines(s) {
     const key = 'wreck' + w.at
     used.add(key)
     label(key, [...w.at, 0.3], 'Wreck · ' + Math.ceil(w.left) + 's', 'bump')
+  }
+  for (const r of s.phase === 'live' ? airfield(s).runways : []) {
+    const wake = s.wakes[r.id],
+      rest = s.rest[r.id]
+    if (!(wake > 0 || rest > 0)) continue
+    const key = 'runway' + r.id
+    used.add(key)
+    const text = wake > 0 ? 'Wake · ' + Math.ceil(wake) : 'Closed · ' + Math.ceil(rest)
+    label(key, [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2, 0.3], text + 's', wake > 0 ? 'wake' : 'bump')
   }
   for (const [key, el] of labels)
     if (!used.has(key)) {

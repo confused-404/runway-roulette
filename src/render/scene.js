@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { rampAnimation } from './ramp-model.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { airplane, shapeOf } from './aircraft.js'
 
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-18, 18, 10, -10, 0.1, 120)
@@ -11,6 +10,7 @@ import { airfield, standBy } from '../airport/airfield.js'
 import { buildCity } from './city-model.js'
 import { stormCloud } from './storm.js'
 import { oddities } from './oddities.js'
+import { signs } from './signs.js'
 import { serviceRoads } from './roads.js'
 import { hasEvent } from '../game/effects.js'
 import { traffic } from './traffic.js'
@@ -45,14 +45,10 @@ const animateTraffic = traffic(scene),
   animateRamp = rampAnimation(scene),
   animateStorm = stormCloud(scene),
   animateOddities = oddities(scene),
+  paintSigns = signs(scene),
   paintRoads = serviceRoads(scene)
 let cityKey, disposeCity
-const pi = Math.PI,
-  white = 0xfff9e7,
-  red = 0xf34235,
-  ink = 0x183451,
-  glass = 0x2484aa,
-  gold = 0xffb41c
+const pi = Math.PI
 const materials = new Map()
 function mesh(g, geo, c, x, y, z) {
   if (!materials.has(c))
@@ -65,33 +61,7 @@ function mesh(g, geo, c, x, y, z) {
   g.add(m)
   return m
 }
-const box = (g, c, x, y, z, w, h, d, r = 0) =>
-  mesh(g, r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d), c, x, y, z)
-const ball = (g, c, x, y, z, w, h = w, d = w, n = 1) =>
-  mesh(g, new T.IcosahedronGeometry(1, n).scale(w, h, d), c, x, y, z)
-const cyl = (g, c, x, y, z, r, h, b = r, n = 16) => mesh(g, new T.CylinderGeometry(r, b, h, n), c, x, y, z)
-function group(g, x, y, z) {
-  const a = new T.Group()
-  a.position.set(x, y, z)
-  g.add(a)
-  return a
-}
 const skin = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.83, flatShading: true })
-function batch(g) {
-  g.updateMatrixWorld()
-  const parts = []
-  g.traverse((o) => {
-    if (!o.isMesh) return
-    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
-    geo.applyMatrix4(o.matrixWorld)
-    const data = new Float32Array(geo.getAttribute('position').count * 3)
-    for (let i = 0; i < data.length; i += 3) o.material.color.toArray(data, i)
-    geo.setAttribute('color', new T.BufferAttribute(data, 3))
-    parts.push(geo)
-  })
-  g.clear()
-  mesh(g, mergeGeometries(parts), skin, 0, 0, 0)
-}
 function texture(w, h, paint) {
   const canvas = document.createElement('canvas')
   canvas.width = w
@@ -117,7 +87,7 @@ const shade = new T.MeshBasicMaterial({
   depthWrite: false,
   depthTest: true,
 })
-const shadows = Array.from({ length: maxFlights }, () => {
+const shadows = Array.from({ length: flightSlots }, () => {
   const m = new T.Mesh(new T.PlaneGeometry(1, 1), shade)
   m.rotation.x = -pi / 2
   scene.add(m)
@@ -135,39 +105,10 @@ export function ground(x, y, height = 0) {
   return [point.x - drop * Math.sin(bearing), point.z - drop * Math.cos(bearing)]
 }
 import { types } from '../game/game.js'
-import { position, rollingWay, maxFlights } from '../game/flight.js'
-function airplane(color, cargo = false) {
-  const g = new T.Group()
-  ball(g, white, 0, 0, 0, 1.39, 0.46, 0.45, 2)
-  ball(g, color, -0.85, 0.02, 0, 0.63, 0.39, 0.375, 2)
-  ball(g, ink, 0.88, 0.18, 0, 0.36, 0.236, 0.362, 2)
-  ball(g, white, 1.05, -0.025, 0, 0.37, 0.3, 0.345, 2)
-  box(g, color, -1.01, 0.53, 0, 0.5, 0.95, 0.13, 0.064).rotation.z = 0.39
-  for (const s of [-1, 1]) {
-    const wing = box(g, white, -0.1, 0, s * 0.92, 0.64, 0.145, 1.85, 0.07)
-    wing.rotation.y = -s * 0.33
-    box(g, color, -0.39, 0.075, s * 1.74, 0.58, 0.22, 0.26, 0.065).rotation.y = -s * 0.33
-    box(g, color, -1.16, 0.13, s * 0.48, 0.37, 0.12, 0.89, 0.055).rotation.y = -s * 0.33
-    if (cargo) {
-      box(g, gold, -0.12, 0.09, s * 0.421, 1.12, 0.23, 0.044)
-      box(g, ink, 0.265, 0.09, s * 0.442, 0.055, 0.24, 0.029)
-    } else
-      for (let i = 0; i < 5; i++)
-        ball(g, ink, 0.55 - i * 0.24, 0.137, s * (0.433 - (0.55 - i * 0.24) ** 2 * 0.12), 0.072, 0.089, 0.035)
-    cyl(g, color, 0.25, -0.15, s * 0.93, 0.205, 0.66).rotation.z = pi / 2
-    cyl(g, white, 0.58, -0.15, s * 0.93, 0.21, 0.09).rotation.z = pi / 2
-    cyl(g, ink, 0.63, -0.15, s * 0.93, 0.149, 0.015).rotation.z = pi / 2
-  }
-  if (cargo) {
-    box(g, gold, 0.06, 0.424, 0, 0.62, 0.088, 0.36, 0.03)
-    box(g, ink, -0.54, 0.388, 0, 0.092, 0.072, 0.54)
-  }
-  batch(g)
-  return g
-}
+import { position, rollingWay, flightSlots } from '../game/flight.js'
 // Sizes are exaggerated so that a heavy never passes for a jet.
 const bulk = [1, 0.82, 1, 0.8, 1.42]
-// Reuse the merged model and materials on later arrivals of the same type.
+// Later arrivals of the same shape and color share one merged model.
 const models = new Map()
 const fleet = new Map()
 
@@ -273,6 +214,7 @@ export function render(planes, selected, now, label, s = { seed: 5, deal: '' }) 
   animateStorm(s, now)
   animateOddities(s, now)
   paintRoads(s)
+  paintSigns(s, now)
   animateRamp(s, planes, plan, now)
   shadows.forEach((m) => (m.visible = false))
   const frames = previousFrame === undefined ? 1 : (now - previousFrame) * 60
@@ -291,9 +233,10 @@ export function render(planes, selected, now, label, s = { seed: 5, deal: '' }) 
     let g = fleet.get(p.id)
     const created = !g
     if (!g) {
-      const model = p.freighter ? 'freight' : p.kind
-      if (!models.has(model)) models.set(model, airplane(types[p.kind][1], p.freighter))
-      g = models.get(model).clone()
+      const shape = shapeOf(s, p),
+        model = shape + p.kind + !!p.freighter
+      if (!models.has(model)) models.set(model, airplane(shape, types[p.kind][1], p.freighter))
+      g = new T.Mesh(models.get(model), skin)
       scene.add(g)
       fleet.set(p.id, g)
       g.position.set(...target)

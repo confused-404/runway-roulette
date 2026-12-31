@@ -9,13 +9,14 @@ import { rush, rushTime } from './civic.js'
 import { bumpTime, closeCalls, contacts, runwayUnder } from './collisions.js'
 import { settleImpact } from './community.js'
 import { effect, extra, fire, hasEvent, level, power, spend } from './effects.js'
-import { divertTime, loop, position, takeoff } from './flight.js'
+import { beyond, divertTime, loop, position, takeoff, takeoffSpeed } from './flight.js'
 import { bounces, crossing, elsewhere, meteor, popped, visit } from './oddities.js'
 import { drive } from './orders.js'
 import { arrived, canWaveOff, jobFor, maxShifts, needsDeice, types } from './planes.js'
 import { clockPace, jobsStopped, patience, promptFor, spacing, turnaround, wakeOf } from './pressure.js'
 import { manual, passJobs } from './roles.js'
 import { endShift } from './shifts.js'
+import { forgetTells, tell } from './tells.js'
 import { launch, launchReason, liftOff, park, runwayReason, waveOff } from './steer.js'
 import { routeReason, standAt } from './taxiing.js'
 import { network, runTrucks, truckAt } from './trucks.js'
@@ -64,11 +65,13 @@ function loseLife(s, message, late = false) {
   if (late && (s.now.voucher ?? 0) < power(s, 'voucher')) {
     count(s, 'voucher')
     s.notice += ' · An apology voucher saved you'
+    tell(s, '🧾', { card: 'voucher', note: 'Life saved' })
     return
   }
   if (level(s, 'blackbox')) {
     spend(s, 'blackbox')
     s.notice += ' · The black box took the hit'
+    tell(s, '⬛', { card: 'blackbox', note: 'Life saved' })
     return
   }
   s.lives = Math.max(0, s.lives - 1)
@@ -104,6 +107,7 @@ function collide(s) {
     if ((s.now.bumpers ?? 0) < power(s, 'bumpers')) {
       count(s, 'bumpers')
       flourish(s, 'bounce', names + ' touched · The bumpers took it')
+      tell(s, '🛟', { card: 'bumpers', by: planes[0].id })
       continue
     }
     s.stats.bumps++
@@ -157,6 +161,7 @@ function abduct(s, p) {
   p.age = 0
   p.phase = 0
   p.fuel = p.tank ?? types[p.kind][2]
+  tell(s, '🛸', { by: p.id, to: [[p.id, 'Full tank']] })
   flourish(s, 'ufo', p.id + ' abducted · Returned with full tanks', 4)
 }
 // Diverted flights that come back, and flights that act on their own.
@@ -176,6 +181,7 @@ function automatic(s) {
     for (const p of s.planes)
       if (p.state === 'At gate' && p.step > (orders > 1 ? -1 : 0) && jobFor(p)) p.called = true
 }
+const signed = (n) => (n < 0 ? '−' : '+') + Math.abs(Math.round(n)) + 's fuel'
 // Once a second: whatever cards do to everybody at the same time.
 function pulse(s, now) {
   const passed = Math.round(s.length - s.time)
@@ -186,6 +192,7 @@ function pulse(s, now) {
   const holds = s.planes.filter((p) => p.state === 'Holding' && !p.out)
   if (hasEvent(s, 'shared') && now % 10 === 0 && holds.length > 1) {
     const share = holds.reduce((sum, p) => sum + p.fuel, 0) / holds.length
+    tell(s, '🥤', { to: holds.map((p) => [p.id, signed(share - p.fuel)]) })
     for (const p of holds) p.fuel = share
   }
   if (hasEvent(s, 'drifters') && now % 14 === 0)
@@ -195,6 +202,7 @@ function pulse(s, now) {
         const tile = step(p.orbit, (start + i) % 6)
         if (holdReason(s, tile) || holds.some((q) => q.orbit && same(q.orbit, tile))) continue
         park(s, p, tile)
+        tell(s, '🫧', { by: p.id })
         break
       }
     }
@@ -228,11 +236,13 @@ export function tick(s, dt) {
   }
   const before = Math.floor(s.clock)
   s.clock += dt
+  forgetTells(s)
   if (Math.floor(s.clock) > before) pulse(s, Math.floor(s.clock))
   const hit = meteor(s, dt)
   if (hit) {
     const burned = s.planes.filter((p) => p.state === 'Holding' && same(p.orbit, hit))
     for (const p of burned) p.fuel *= 0.5
+    if (burned.length) tell(s, '☄️', { by: burned[0].id, to: burned.map((p) => [p.id, 'Half fuel']) })
     flourish(
       s,
       'bounce',
@@ -292,11 +302,13 @@ function timers(s, p, dt, { wet, stopped, clocks, burn }) {
     if (!p.fresh && popped(s, over)) {
       p.fuel = Math.max(1, p.fuel - 15)
       flourish(s, 'bounce', p.id + ' hit a balloon · 15s of fuel gone')
+      tell(s, '🎈', { by: p.id, to: [[p.id, '−15s fuel']] })
     }
     if (p.fuel <= 0 && (s.now.gascan ?? 0) < power(s, 'gascan')) {
       count(s, 'gascan')
       p.fuel = 20
       s.notice = p.id + ' · Emergency fuel arrived just in time'
+      tell(s, '🪂', { card: 'gascan', by: p.id, to: [[p.id, '+20s fuel']] })
       s.ttl = 4
     }
     if (p.fuel <= 0) {
@@ -353,7 +365,7 @@ const stages = {
   'Going around'(s, p) {
     if (p.age >= p.duration) circleOn(p, p.duration)
   },
-  Leaving: (s, p) => p.age >= divertTime,
+  Leaving: (s, p) => (p.away ? beyond(position(p)) : p.age >= divertTime),
   Diverting: (s, p) => p.age >= divertTime,
   Landing(s, p) {
     if (canWaveOff(p)) {
@@ -368,6 +380,7 @@ const stages = {
         waveOff(s, p)
         p.fuel = Math.min(p.tank ?? 60, fuel + 25)
         flourish(s, 'bounce', p.id + ' bounced · +25s of fuel')
+        tell(s, '🏀', { by: p.id, to: [[p.id, '+25s fuel']] })
       } else p.touched = true
       return
     }
@@ -421,8 +434,8 @@ const stages = {
       if (count(s, 'rush') % 2 === 0 && earn(s)) reason += ' · rush: +1 diversion'
     }
     settle(s, p, false, reason, prompt)
-    if (!p.steer) return true
-    liftOff(s, p)
+    if (p.steer) liftOff(s, p)
+    else Object.assign(p, { start: position(p), away: takeoffSpeed(p), state: 'Leaving', age: 0 })
   },
 }
 function touchDown(s, p) {

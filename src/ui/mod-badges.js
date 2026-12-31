@@ -25,9 +25,11 @@ function mine(s) {
   const blind = blindTo(s, session.me)
   return blind ? 'you cannot see ' + blind : ''
 }
-const badge = (kind, art, about, label = '', now = '') =>
+const badge = (kind, art, about, label = '', now = '', id = '') =>
   '<span class="' +
   kind +
+  '" data-card="' +
+  id +
   '" data-about="' +
   about.replaceAll('"', '&quot;') +
   '">' +
@@ -52,6 +54,7 @@ export function updateMods(s) {
       [event.name, ...(event.bad ?? []), ...(event.good ?? [])].join('. '),
       ' ' + event.name + ' ',
       [mine(s), s.event === 'cattle' ? herd(s) : event.status?.(s)].filter(Boolean).join(' · '),
+      s.event,
     )
   if (jobsStopped(s) && !over) top += badge('strain', '✋', 'Gate jobs stand still', ' Gate jobs stopped ')
   if (s.instant && !over)
@@ -69,7 +72,10 @@ export function updateMods(s) {
         const perk = perks[id],
           n = power(s, id)
         const about = perk.name + '. ' + perk.text(n) + (perk.bad ? '. ' + perk.bad(n) : '')
-        return badge(tierOf(id), perk.art, about, step(s.perks[id]), perk.status?.(s, n) ?? '')
+        // A bonus that comes and goes glows while it counts.
+        const live = perk.status && Object.values(perk.stats?.(n, s) ?? {}).some(Boolean)
+        const kind = tierOf(id) + (live ? ' live' : '')
+        return badge(kind, perk.art, about, step(s.perks[id]), perk.status?.(s, n) ?? '', id)
       })
       .join('') +
       Object.keys(s.strains ?? {})

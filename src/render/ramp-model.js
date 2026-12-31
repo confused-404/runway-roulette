@@ -206,7 +206,7 @@ export function rampAnimation(scene) {
   }
   return (s, planes, plan, now) => {
     if (last !== s) {
-      if (last && s.fx?.[2] && s.fx[0] !== last.fx?.[0]) {
+      if (last?.planes && s.fx?.[2] && s.fx[0] !== last.fx?.[0]) {
         boom = now
         const [x, z] = s.fx[2]
         // In the air it happens at the height of the planes nearby.

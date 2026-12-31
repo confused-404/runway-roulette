@@ -15,6 +15,7 @@ import { oneCrew, serviceCapacity, servicePool, serviceSeconds } from './movemen
 import { jobPace } from './pressure.js'
 import { manual } from './roles.js'
 import { stillAhead, withoutLoops } from './taxiing.js'
+import { tell } from './tells.js'
 
 // The trucks that do gate jobs and the network they drive on: a service road
 // behind the gates of each terminal, slow tunnels between terminals, and the
@@ -274,7 +275,10 @@ function dispatch(s) {
 function begin(s, p, t, started) {
   const usual = serviceSeconds(s, p),
     free = s.instant > 0 && usual > 0.6
-  if (free) s.instant--
+  if (free) {
+    s.instant--
+    tell(s, '⚡', { by: p.id, note: 'Instant' })
+  }
   p.remaining = p.duration = free ? 0.3 : usual
   t.job = p.id
   delete p.called

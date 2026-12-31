@@ -2,7 +2,7 @@ import { send } from './connection.js'
 import { roster } from './crew-panel.js'
 import { milestone, recap, report, trouble, voteCard } from './diagrams.js'
 import { $, escape } from './dom.js'
-import { closePanel, openPanel, show } from './panels.js'
+import { closePanel, dialog, openPanel, show } from './panels.js'
 import { gather, updateGather } from './lobby.js'
 import { roles } from '../game/roles.js'
 import { session } from './session.js'
@@ -61,6 +61,9 @@ let last = ''
 export const resetPhase = () => {
   last = ''
 }
+// Set before the cards are put in, or they show for a moment and fade out.
+const reveal = () =>
+  dialog.classList.toggle('reveal', !!session.state.drawn?.strain && session.state.voteTime > voteTime)
 export function updatePhase() {
   const { phase, shift, lives } = session.state
   if (openPanel() === 'crew') roster()
@@ -76,6 +79,7 @@ export function updatePhase() {
       )
       $('resume').onclick = () => send('pause')
     } else if (phase === 'vote') {
+      reveal()
       const offers = ballot(session.state)
       show(
         phase,
@@ -123,9 +127,7 @@ export function updatePhase() {
     bar.firstChild.style.width = (left / voteTime) * 100 + '%'
     bar.classList.toggle('soon', left <= 5)
     // The trouble is read out before the choice.
-    document
-      .querySelector('dialog')
-      .classList.toggle('reveal', !!session.state.drawn?.strain && session.state.voteTime > voteTime)
+    reveal()
   }
   if (phase === 'vote')
     $('votes').textContent =

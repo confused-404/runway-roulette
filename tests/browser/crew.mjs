@@ -17,6 +17,7 @@ async function ramp() {
   const { page, run, update } = await stage(game, { me: 4, crew })
   await page.waitForSelector('.tag.wanted:has-text("Needs a gate")')
   await drag(page, 'FL1', [standBy(airfield(game), 'B').at], low)
+  await run(0.2)
   assert.equal(p.goal, 'B')
   // A click on the gate does the same.
   await page.click('.stand:has-text("Gate C")')

@@ -4,7 +4,7 @@ import { luck, roll } from './chance.js'
 import { nearestHold } from './airspace.js'
 import { paceFactor } from './civic.js'
 import { effect, fire, hasEvent } from './effects.js'
-import { joinLoop, maxFlights, sides } from './flight.js'
+import { flightSlots, joinLoop, maxFlights, sides } from './flight.js'
 import { freeStands } from './movement.js'
 import { airborne, types } from './planes.js'
 import {
@@ -43,7 +43,7 @@ export function demand(s) {
   const stack = s.planes.filter((p) => !p.out && (airborne(p) || p.state === 'Going around'))
   const next = incoming(s)
   const blocked =
-    s.planes.length >= capacity
+    s.planes.filter((p) => p.state !== 'Leaving').length >= capacity
       ? 'Bank full'
       : stack.length >= limit
         ? 'Stack full'
@@ -85,7 +85,7 @@ function entry(s) {
 export function spawnParked(s) {
   const { id, kind, freighter } = incoming(s),
     [gate] = freeStands(s, { kind, freighter })
-  const slot = Array.from({ length: maxFlights }, (_, i) => i).find(
+  const slot = Array.from({ length: flightSlots }, (_, i) => i).find(
     (i) => !s.planes.some((p) => p.slot === i),
   )
   if (!gate || slot === undefined) return
@@ -100,7 +100,7 @@ export function spawnParked(s) {
 const wayHome = (s, id) => Object.keys(sides)[Math.floor(roll(luck(s), 'side', id) * 4)]
 // `back` is a diverted flight that returns under its old name.
 export function spawn(s, underway = 0, back) {
-  const slot = Array.from({ length: maxFlights }, (_, i) => i).find(
+  const slot = Array.from({ length: flightSlots }, (_, i) => i).find(
     (i) => !s.planes.some((p) => p.slot === i),
   )
   if (slot === undefined) return false

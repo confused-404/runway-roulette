@@ -7,6 +7,7 @@ import { workshopFrame } from './planner.js'
 import { connect, listen } from './connection.js'
 import { $ } from './dom.js'
 import { updateHud } from './hud.js'
+import { updateTells } from './tells.js'
 import { updateMods } from './mod-badges.js'
 import { placePins, updatePins } from './map-pins.js'
 import { needsMe } from './duties.js'
@@ -43,13 +44,22 @@ listen({
     hear(heard, s)
     heard = s
     dropPointers()
-    updateSky(s, session.selected)
-    updateLines(s)
-    updateHud(s, p)
-    updateMods(s)
-    updateTags(s)
-    updatePins(s, p)
-    updatePhase()
+    // One part that fails must not keep the others from following the room.
+    for (const update of [
+      () => updateSky(s, session.selected),
+      () => updateLines(s),
+      () => updateHud(s, p),
+      () => updateMods(s),
+      () => updateTags(s),
+      () => updatePins(s, p),
+      updatePhase,
+      () => updateTells(s),
+    ])
+      try {
+        update()
+      } catch (e) {
+        reportError(e)
+      }
   },
 })
 

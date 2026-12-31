@@ -573,3 +573,11 @@ test('closures never shut the only gate for cargo or L planes', () => {
     }
   }
 })
+
+test('no two cards share a name in the code', () => {
+  const all = [perks, strains, events, projects].flatMap(Object.keys)
+  assert.deepEqual(
+    all.filter((id, i) => all.indexOf(id) !== i),
+    [],
+  )
+})

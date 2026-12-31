@@ -8,6 +8,10 @@ import { center } from './airspace.js'
 
 export const district = (seed) => (seed % 2 ? 1 : -1)
 export const maxFlights = 16
+// Room for those that are on their way out as well.
+export const flightSlots = 26
+// Beyond the widest screen.
+export const beyond = ([x, , z]) => Math.abs(x) > 62 || Math.abs(z) > 44
 // Map units per second in the air, by aircraft kind.
 export const approachSpeed = [3.8, 3.4, 3.8, 3, 3.4]
 export const transitSpeed = 4.2
@@ -122,6 +126,11 @@ function course(p) {
 export function approach(p, t) {
   return curve(p).getPoint(clamp(t)).toArray()
 }
+// How fast a departure moves over the ground when its takeoff is complete.
+export function takeoffSpeed(p) {
+  const run = dist(p.track.at(-1), p.field.b)
+  return mul(p.field.axis, ((run + 9) * 1.38) / takeoff)
+}
 // Rolling along the pavement, `t` seconds after setting off.
 export const surfacePosition = (p, t) => along(p.track, t / p.travel)
 function departurePosition(p, t) {
@@ -171,7 +180,12 @@ export function position(p, later = 0) {
       return departurePosition(p, t)
     case 'Diverting':
     case 'Leaving': {
-      const [x, , z] = p.start
+      const [x, y, z] = p.start
+      // Straight on after takeoff, still climbing and picking up speed.
+      if (p.away) {
+        const far = t + 0.12 * t * t
+        return [x + p.away[0] * far, y + 4 * (1 - Math.exp(-1.6 * t)), z + p.away[1] * far]
+      }
       const far = p.leave
         ? [x + sides[p.leave][0] * 26, z + sides[p.leave][1] * 26]
         : Math.abs(x) * 0.6 > Math.abs(z)

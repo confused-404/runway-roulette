@@ -33,7 +33,7 @@ export const strains = {
     text: (n) => 'Gate jobs take ' + [10, 21, 33][n - 1] + '% longer',
     helps: ['jobs'],
   },
-  mayday: {
+  engines: {
     name: 'Old engines',
     art: '🆘',
     plus: { mayday: 6 },

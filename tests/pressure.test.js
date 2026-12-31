@@ -78,7 +78,7 @@ test('patience, spacing, wakes and paces follow cards and projects', () => {
   assert.equal(jobPace(fast), 1 / 1.15)
   assert.equal(promptFor, 8)
   assert.equal(milestoneEvery, 5)
-  assert.equal(maydayOdds({ strains: { mayday: 2 }, event: '' }), 0.12)
+  assert.equal(maydayOdds({ strains: { engines: 2 }, event: '' }), 0.12)
   assert.equal(maydayOdds({ strains: {}, event: 'mayday' }), 0.4)
   assert.equal(heavyOdds({ strains: { heavy: 1 }, event: '' }), 0.07)
   assert.equal(shiftDiversions({ perks: {} }), 1)
