@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, tick, startNextShift } from '../src/game/game.js'
-import { draft, answers, kindOf, tiers } from '../src/game/draft.js'
+import { draft, draftSites, answers, kindOf, tiers } from '../src/game/draft.js'
 import {
   level,
   power,
@@ -328,10 +328,10 @@ test('no event before shift 2, and events respect the grade allowed for the shif
   }
 })
 
-test('draft has one answer to the drawn trouble, one building while any remain, no duplicates and nothing at its highest level', () => {
+test('draft has one answer to the drawn trouble, two buildings while any remain, no duplicates and nothing at its highest level', () => {
   for (let salt = 0; salt < 30; salt++) {
     const s = fresh(1, [], 0, salt)
-    for (let shift = 1; shift <= 8; shift++) {
+    for (let shift = 1; shift <= 30; shift++) {
       s.shift = shift
       s.drawn = { strain: 'traffic', event: 'night' }
       const offers = draft(s)
@@ -345,23 +345,20 @@ test('draft has one answer to the drawn trouble, one building while any remain, 
           offers.some((id) => answers(id, s.drawn)),
           `${offers} has no answer`,
         )
-      const builds = projectIds.filter((id) => !projects[id].workshop && available(history(s), id))
-      if (builds.length)
-        assert.ok(
-          offers.some((id) => kindOf(id) === 'build'),
-          `${offers} has no building`,
-        )
+      const legal = projectIds.filter((id) => !projects[id].workshop && available(history(s), id))
+      const sites = draftSites(s)
+      assert.equal(sites.length, Math.min(2, legal.length))
+      assert.equal(new Set(sites).size, sites.length)
+      assert.ok(sites.every((id) => legal.includes(id)))
       for (const id of offers) {
-        if (kindOf(id) === 'build') assert.ok(available(history(s), id), `${id} is not available`)
-        else {
-          assert.ok(possible(s, id), `${id} is not legal`)
-          assert.ok(level(s, id) < maxLevel(id), `${id} is at its highest level`)
-        }
+        assert.notEqual(kindOf(id), 'build')
+        assert.ok(possible(s, id), `${id} is not legal`)
+        assert.ok(level(s, id) < maxLevel(id), `${id} is at its highest level`)
       }
-      const win = offers[0]
-      if (kindOf(win) === 'build') s.projects.push(win)
-      else s.perks[win] = (s.perks[win] ?? 0) + 1
-      s.seen = { ...s.seen, ...Object.fromEntries(offers.map((id) => [id, shift])) }
+      const [win] = offers
+      if (sites.length) s.projects.push(sites[0])
+      s.perks[win] = (s.perks[win] ?? 0) + 1
+      s.seen = { ...s.seen, ...Object.fromEntries([...sites, ...offers].map((id) => [id, shift])) }
     }
   }
 })

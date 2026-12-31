@@ -2,6 +2,7 @@ import { taxiRoute } from './airfield.js'
 import { segmentDistance } from '../geometry/geometry.js'
 import { proposal } from './planning.js'
 import { projects } from './projects.js'
+import { traits } from './terminals.js'
 
 const className = ['', 'S', 'M', 'L']
 const mainId = '09'
@@ -12,7 +13,7 @@ const mainId = '09'
 // maintenance (movement.js serviceCapacity), estates (shifts.js construct,
 // planning.js arrivalNoise), council (community.js), boulevard (pressure.js
 // turnaround, civic.js paceFactor), convention (civic.js rushTime), sorting
-// (movement.js, arrivals.js heavyInterval), cargo (game.js Departing) and wide
+// (movement.js, arrivals.js heavyInterval), the terminals (terminals.js), cargo (game.js Departing) and wide
 // (pressure.js wakeOf), repave (pressure.js taxiPace).
 const ruleFacts = {
   express: [
@@ -24,7 +25,7 @@ const ruleFacts = {
     { text: 'Jets stop 3s before takeoff', good: false },
   ],
   casino: [
-    { text: 'Most gate jobs take 1.5s', good: true },
+    { text: 'Gate jobs take half the time', good: true },
     { text: 'Tower closes some airspace', good: false },
   ],
   maintenance: [{ text: 'Two fuel crews', good: true }],
@@ -45,17 +46,20 @@ const ruleFacts = {
     { text: '25s rush each shift, arrivals almost twice as fast', good: false },
   ],
   sorting: [
-    { text: 'Freight loads in 2s', good: true },
+    { text: 'Freight loads in 5s, not 9s', good: true },
     { text: 'Heavy jets arrive more often', good: false },
   ],
   crosswind: [{ text: 'Rules out the East wing', good: false }],
   east: [{ text: 'Rules out the Crosswind strip', good: false }],
-  remote: [{ text: 'Bus transfers slow baggage', good: false }],
+  north: traits.T2.facts,
+  south: traits.T3.facts,
+  district: traits.T4.facts,
+  remote: traits.TW.facts,
   link: [{ text: 'Second way out for north gates', good: true }],
   ring: [{ text: 'Second way into the outer gates', good: true }],
   bypass: [{ text: 'Second taxi path across the field', good: true }],
   westbound: [{ text: 'Planes land from the other side', good: true }],
-  transfer: [{ text: 'Bags at south gates take 1s', good: true }],
+  transfer: [{ text: 'Bags at south gates take 3s', good: true }],
   cargo: [
     { text: 'Every 2nd freighter launched: +1 diversion', good: true },
     { text: 'Heavy wake blocks light planes for 6s', good: false },

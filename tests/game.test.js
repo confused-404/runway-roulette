@@ -22,14 +22,17 @@ test('a run goes from the lobby through a vote and a briefing to a live shift', 
   assert.equal(s.shift, 0)
   assert.ok(s.drawn.strain)
   assert.equal(s.drawn.event, '')
-  startNextShift(s, [s.offers[1]])
+  const [building, perk] = [s.sites[1], s.offers[2]]
+  startNextShift(s, [perk, building])
+  assert.deepEqual([s.projects, s.deal, s.choice], [[building], building, perk])
+  assert.equal(s.perks[perk], 1)
   assert.equal(s.phase, 'brief')
   assert.equal(s.shift, 1)
   assert.deepEqual(Object.values(s.roles).sort(), ['air', 'ground'])
-  assert.equal(s.time, 75)
+  assert.equal(s.time, 105)
   run(s, 7.1)
   assert.equal(s.phase, 'live')
-  assert.ok(s.time > 74)
+  assert.ok(s.time > 104)
   s.time = 0.1
   tick(s, 0.1)
   assert.equal(s.phase, 'vote')
@@ -41,7 +44,7 @@ test('a finished shift changes the same airport and keeps its planes', () => {
       p = parked(s, 'FL1', 'C')
     s.time = 0.1
     tick(s, 0.1)
-    s.offers = [deal]
+    s.sites = [deal]
     startNextShift(s, [deal])
     assert.equal(s.shift, 2)
     assert.ok(s.planes.includes(p))
@@ -166,7 +169,8 @@ test(
     assert.equal(waiting.crew[4].name, 'Name 5')
     act(players[4], 'ready')
     const vote = await wait(players[0], (d) => d.game?.phase === 'vote')
-    for (const c of players) act(c, 'vote', null, vote.game.offers[0])
+    for (const c of players)
+      for (const id of [vote.game.sites[0], vote.game.offers[0]]) act(c, 'vote', null, id)
     const { game } = await wait(players[0], (d) => d.game?.phase === 'live')
     assert.equal(new Set(Object.values(game.roles)).size, 5)
     const pilot = Object.values(game.roles).indexOf('arrivals'),

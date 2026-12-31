@@ -367,8 +367,8 @@ export const perks = {
       'Every ' +
       n +
       (n === 4 ? 'th' : n === 3 ? 'rd' : 'nd') +
-      ' plane that leaves its gate within 25s of parking earns a diversion',
-    on: { launch: (s, p, e, n) => p.stay <= 25 && total(s, 'quick') % n === 0 && earn(s) },
+      ' plane that leaves its gate within 40s of parking earns a diversion',
+    on: { launch: (s, p, e, n) => p.stay <= 40 && total(s, 'quick') % n === 0 && earn(s) },
     status: (s, n) => ((s.tally.quick ?? 0) % n) + '/' + n,
     helps: ['diversions', 'gap'],
   },

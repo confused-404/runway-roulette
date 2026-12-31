@@ -77,8 +77,9 @@ try {
   await click('#ready')
   await guest.click('#ready')
   for (const p of [page, guest]) {
-    await p.waitForSelector('dialog:not(.reveal) .offers button', { timeout: 15000 })
-    await p.click('.offers button')
+    await p.waitForSelector('dialog:not(.reveal) .offers', { timeout: 15000 })
+    await p.click('[data-vote=site] button')
+    await p.click('[data-vote=vote] button')
   }
   await page.waitForSelector('.cast')
   await page.waitForSelector('dialog:not([open])', { state: 'attached', timeout: 15000 })

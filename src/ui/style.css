@@ -1168,6 +1168,70 @@ dialog .trouble b {
 dialog:not(.reveal) .offers {
   transition: opacity 0.4s;
 }
+/* Two votes, one page each. */
+.offers[hidden] {
+  display: none;
+}
+.turns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
+  margin: 8px 0;
+}
+.turns button {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1em;
+  padding: 6px 14px;
+  font-size: 15px;
+  background: #17334b;
+  color: #b9cfdb;
+  border: 2px solid transparent;
+}
+.turns button[aria-pressed='true'] {
+  color: #fff;
+  border-color: #86ddd0;
+}
+.turns small {
+  font: 700 13px system-ui;
+  color: #86ddd0;
+}
+.news {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #3d3413;
+  color: #ffe08a;
+}
+/* Both votes have to fit a laptop screen without scrolling. */
+dialog:has(.turns) {
+  padding: 14px 24px;
+  max-height: 97dvh;
+}
+dialog:has(.turns) h2 {
+  margin: 0;
+}
+dialog:has(.turns) .trouble > div {
+  padding: 8px 16px;
+}
+dialog:has(.turns) .facts {
+  min-height: 0;
+}
+dialog:has(.turns) .offers .plan {
+  max-height: 15vh;
+}
+dialog:has(.turns) .offers button {
+  margin: 0;
+  padding: 12px 16px;
+}
+dialog:has(.turns) > p {
+  margin: 8px 0 2px;
+}
+dialog.reveal .turns,
 dialog.reveal .offers,
 dialog.reveal #votes {
   opacity: 0;

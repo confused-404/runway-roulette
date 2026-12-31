@@ -5,7 +5,7 @@ import { strains } from '../game/cards/strains.js'
 import { canHeal } from '../game/cards/tools.js'
 import { kindOf, tierOf, tiers } from '../game/draft.js'
 import { bonus, cards, level, maxLevel, strain, strength } from '../game/effects.js'
-import { milestoneEvery } from '../game/pressure.js'
+import { backingFrom, layoverFrom, milestoneEvery } from '../game/pressure.js'
 import { proposal, terminalRoad } from '../airport/planning.js'
 import { projects } from '../airport/projects.js'
 import { airfield, onStrip } from '../airport/airfield.js'
@@ -159,7 +159,7 @@ function totals(state, id, next) {
   const perk = perks[id]
   if (perk.instant || !perk.stats) return ''
   // Only bonuses that always apply, so leave out whatever this moment adds.
-  const calm = { ...state, time: 40, length: 75, lives: 2, now: {}, wakes: {}, planes: [] }
+  const calm = { ...state, time: 60, length: 105, lives: 2, now: {}, wakes: {}, planes: [] }
   const after = { ...calm, perks: { ...state.perks, [id]: next } }
   return Object.keys(statNames)
     .map((key) => [statNames[key], bonus(calm, key), bonus(after, key)])
@@ -203,6 +203,16 @@ function perkCard(state, id) {
         : 'One level') +
     '</span></button>'
   )
+}
+// Rules at the gates that start with the next shift.
+export function news(state) {
+  const text = {
+    [backingFrom]:
+      'New from now on: planes back out of a gate slowly and block the taxiway behind it for a few seconds.',
+    [layoverFrom]:
+      'New from now on: planes marked ⏳ stay at their gate 35s longer. Pick a gate you can spare.',
+  }[state.shift + 1]
+  return text ? '<p class="news">' + text + '</p>' : ''
 }
 // The trouble that comes whatever the crew picks.
 export function trouble(state) {

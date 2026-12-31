@@ -3,7 +3,7 @@ import { dist } from '../geometry/geometry.js'
 import { fire, hasEvent } from './effects.js'
 import { position } from './flight.js'
 import { gateReason } from './movement.js'
-import { airborne, arrived, atRunway, canWaveOff, jobFor, services, steerable } from './planes.js'
+import { airborne, arrived, atRunway, canWaveOff, jobFor, ready, services, steerable } from './planes.js'
 import { keeper, manual, may, steering } from './roles.js'
 import { aheadOf, circle, fly, launch, launchReason, lineReason, waveOff } from './steer.js'
 import { aheadOnGround, nodeAt, routeReason, taxiTrack, nodesOf } from './taxiing.js'
@@ -93,7 +93,7 @@ const orders = {
         return
       }
       if (manual(s, 'ramp')) return 'Ramp pushes it back first'
-      if (p.step < services.length || p.remaining) return 'Gate jobs first'
+      if (!ready(p)) return notReady(p)
       leaveGate(s, p)
     } else {
       if (p.state !== 'Taxiing') return 'Not on the ground'
@@ -141,7 +141,7 @@ const orders = {
   },
   push(s, p) {
     if (p.state !== 'At gate') return 'Not at a gate'
-    if (p.step < services.length || p.remaining) return 'Gate jobs first'
+    if (!ready(p)) return notReady(p)
     if (p.stuck) return 'Stuck after a crash'
     const { graph } = airfield(s),
       gate = standBy(airfield(s), p.gate)
@@ -150,17 +150,22 @@ const orders = {
     drive(s, p, [nodeAt(graph, gate.join).index])
   },
 }
+const notReady = (p) =>
+  p.step < services.length || p.remaining
+    ? 'Gate jobs first'
+    : 'Long stay · ' + Math.ceil(p.layover) + 's left'
 function leaveGate(s, p) {
   p.out = true
   p.from = p.gate
   p.stay = s.clock - (p.arrived ?? s.clock)
+  delete p.layover
 }
 // Put a flight on a route that has been checked.
 export function drive(s, p, list) {
   const on = taxiTrack(s, p, list)
   // A line drawn from one runway makes no sense from another.
   if (on.entry?.runway !== p.entry?.runway) delete p.plan
-  for (const key of ['entry', 'pad', 'stop', 'cleared', 'next', 'idle']) delete p[key]
+  for (const key of ['entry', 'pad', 'back', 'stop', 'cleared', 'next', 'idle']) delete p[key]
   Object.assign(p, on, { age: 0, state: 'Taxiing' })
 }
 function driveTruck(s, t, action, who, to) {

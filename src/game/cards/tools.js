@@ -8,7 +8,7 @@ export const sizeOf = (p) => [2, 1, 2, 1, 3][p.kind]
 export const tanks = [62, 78, 44, 84, 75]
 export const circling = (s) => s.planes.filter((p) => p.state === 'Holding' && !p.out)
 export const parked = (s) => s.planes.filter((p) => p.state === 'At gate')
-export const elapsed = (s) => (s.length ?? 75) - s.time
+export const elapsed = (s) => (s.length ?? 105) - s.time
 // A repeatable dice roll for this shift.
 export const dice = (s, ...parts) => roll(luck(s), s.shift, ...parts)
 export const choose = (s, list, ...parts) => list[Math.floor(dice(s, ...parts) * list.length)]

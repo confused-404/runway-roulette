@@ -19,7 +19,7 @@ Playing with friends added three wishes:
 
 | Observation | Answer |
 | --- | --- |
-| The game was too easy and shifts took too long. | Shifts of 75 seconds, trouble from the first vote on, and faster traffic. |
+| The game was too easy and shifts took too long. | Shorter shifts, trouble from the first vote on, and faster traffic. At 75 seconds the one-shift events never got to shine, so shifts are now 105 seconds with a building and a perk in every break. |
 | Everyone did everything. | One job each, different every shift (section 7). |
 | Planes should be routed by hand and crash if the crew gets it wrong. | No automatic routes and almost no refused orders (sections 1 and 2). |
 
@@ -92,9 +92,29 @@ The common thread of the first round: **the game pushed back in only one place, 
 
 ### Departure clocks
 
-- Every flight gets 70 seconds to depart when it reaches its gate. Heavies get 12 more. Strains and cards change this, and it never drops below 30. It was 60 when planes found their own way.
+- Every flight gets 90 seconds to depart when it reaches its gate. Heavies get 12 more. Strains and cards change this, and it never drops below 45. It was 70 before gate jobs got longer.
 - Every eighth launch on time earns a diversion.
 - **30 seconds late costs a life**, once per flight, after a warning on the tag and a sound at 10 seconds left and again when late. The clock stops when the plane lines up.
+
+### Gates
+
+The struggle on the ground is meant to be about gates: which plane goes where, and how it gets out again. Measured with a scripted solo player over shifts 1–8, gates used to be in use about 20% of the time and were never all full. Now they are in use about 45% of the time, and sometimes all are full.
+
+- **A gate job takes 7 seconds**, up from 3. Pallets take 9, or 5 with the freight annex.
+- **Terminals differ.** Every gate shows the icon of its terminal. The numbers are in [terminals.js](../src/airport/terminals.js).
+
+| Terminal | Icon | Gates there |
+| --- | --- | --- |
+| T1 | none | Nothing special |
+| North satellite | ⚡ | Gate jobs take 40% less time |
+| South terminal | ⛽ | Fuel takes 1 second. Bags take 60% longer, or 3 seconds with the airside connector |
+| Outer terminal | 🕒 | Departure clocks are 25 seconds longer |
+| West gates | 🚌 | Bags take 60% longer. Planes leave without backing out |
+
+- **Planes back out, from shift 2.** They leave the gate at half speed and then stand on the taxiway for 2, 3 or 4.5 seconds by size. Crash warnings know about it. A new route does not shorten it.
+- **Long stays, from shift 3.** One arrival in five is marked ⏳ and stays 35 seconds after its last gate job. Its departure clock is longer by the same time. **Why it shows from the start:** choosing a gate you can spare is the decision.
+- One more crew of each kind for every four gates beyond the first. **Why:** gates should run out before trucks do.
+- **Why one at a time:** a solo player meets each rule in a shift of its own. The vote screen announces it.
 
 ### Trucks
 
@@ -105,7 +125,7 @@ The common thread of the first round: **the game pushed back in only one place, 
 
 ## 3 · An endless game
 
-- Shifts last 75 seconds, down from 120. **Why:** a shift is the time between two votes, and most of the fun is in the change that a vote brings. A good run should take 15–20 minutes.
+- Shifts last 105 seconds. They were 120, then 75. **Why:** 120 felt slow with one card per break, and at 75 the events were over before they mattered. Every break now brings a building and a perk, so a longer shift still ends in a big change.
 - The default game has no last shift. Losing all three lives ends it. Two- and four-shift games remain in the workshop for a short session.
 - **Soft goal:** surviving every fifth shift returns a lost life, or gives two diversions with all of them intact. The best shift is remembered in the browser. **Why survival, not a quota:** a quota would punish small airports, and lives already measure how well a crew copes.
 - Only traffic gets worse by itself:
@@ -121,7 +141,7 @@ The common thread of the first round: **the game pushed back in only one place, 
 - **There are no points.** The game shows the shift, the planes launched and the lives. **Why:** nobody cared about the score, and cards that paid points did not change how a run felt.
 - **Diversions** took over as the thing to earn and spend. A run starts with two, each shift adds one, and six is the most a crew can hold. Eight launches on time, a landed Mayday, freight and some buildings and cards earn more. **Why:** sending a plane away is the escape from a bad moment, so it must be scarce.
 - Emergencies (Mayday) arrive with 32 seconds of fuel and earn a diversion.
-- **How hard is it?** A scripted crew with random votes that plans every route perfectly gets to shift 17 or further with one to four players. With five it lasted to between shift 10 and shift 33 in five of six games, and the sixth was still going when it was stopped. People need about three seconds for each order, and a flight takes four orders. By that count one player is overrun at about shift 7 and two at about shift 11. **This is an estimate. Only a playtest can tell.**
+- **How hard is it?** With random votes, most scripted runs with one to four players end between shifts 8 and 18. With five, they end anywhere from shift 2 to 15. The script never uses the rescue truck and drives trucks into planes, so a crew of five should do better. **This is an estimate. Only a playtest can tell.**
 
 ## 4 · Cards and votes
 
@@ -129,7 +149,7 @@ The common thread of the first round: **the game pushed back in only one place, 
 
 1. **A strain**, from shift 1. One plain handicap goes up a level: more traffic, thinner tanks, shorter clocks, slower crews. Strains stay for the run and stop at level 3. There are 13.
 2. **An event**, from shift 2. One strange rule for the next shift only, such as cattle on the runway, reversed wakes or a UFO. There are 35, in three grades. The strangest wait until shift 8.
-3. **A vote** on three good cards, with both already on the table.
+3. **Two votes**, with both already on the table: one of two buildings, then one of three perks.
 
 **Why the trouble is drawn and not chosen:** picking your own handicap feels bad. **Why it comes first:** the vote becomes an answer to a known problem. **Why two kinds:** the plain ones can pile up safely, and the strange ones never meet each other, so each may be as odd as it likes.
 
@@ -143,9 +163,10 @@ The first vote comes before the first shift. **Why:** a run should differ from t
 | Perk | 67 | A permanent bonus, usually with levels |
 | Bargain | 9 | A strong perk with a price. Always optional |
 
-- A deal holds a perk that helps against the trouble just drawn, a building, and one more perk. That last card is a bargain 14% of the time.
+- **Buildings have a vote of their own.** Two are offered every break until nearly everything is built. **Why:** next to a perk, random votes picked a building about once in three shifts, and the airport hardly grew. The mess it makes is the point of the game.
+- The other vote holds a perk that helps against the trouble just drawn and two more. The last one is a bargain 14% of the time.
 - Rarity is rolled first, then a card of that rarity: common 42, uncommon 34, rare 18, legendary 6. **Why:** adding more strange cards never makes them common.
-- Perks the crew already owns are twice as likely, so builds can grow. A perk may return after three shifts and a building after five.
+- Perks the crew already owns are twice as likely, so builds can grow. A perk may return after three shifts and a building after two.
 - A card says what it does and nothing else. There is no flavor text.
 
 ### How cards combine
@@ -174,7 +195,7 @@ These rules hold for every card. [effects.js](../src/game/effects.js) carries th
 
 ### The vote screen
 
-- The strain is stamped on, then the event turns over. The three cards appear after four seconds, and 16 seconds remain to vote. **Why the pause:** otherwise everybody reads the offers first and misses the reason for them.
+- The strain is stamped on, then the event turns over. The cards appear after four seconds, and 24 seconds remain for both votes. Picking a building turns to the perks, and the two tabs lead back. **Why the pause:** otherwise everybody reads the offers first and misses the reason for them.
 - Buildings show up to five short facts, most of them computed from the airport before and after. Green is a gain and red is a cost.
 
 ## 5 · Telling sizes apart
@@ -223,7 +244,7 @@ These rules hold for every card. [effects.js](../src/game/effects.js) carries th
 - **Air** draws every plane down and clears it for takeoff. **Ground** draws every route on the taxiways. **Ramp** picks the gate, orders each gate job and pushes the plane back. **Departures** also steers each plane out of the side of the map it wants, through the arriving traffic. **Vehicles** drives the trucks.
 - **Why these borders:** each job ends where the next one begins, at a place both players can see. Air needs a free runway from Ground, Ground needs a gate from Ramp, and Ramp needs a truck from Vehicles. So the crew has to talk.
 - **Why more players unlock more work:** splitting the same work five ways leaves people idle. With four, departures no longer climb away by themselves. With five, trucks no longer drive themselves.
-- **Jobs are random and change every shift.** Nobody gets the same job twice in a row, and everybody gets round to all of them. **Why:** no job is equally fun for everyone, but 75 seconds of any of them is fine. A card before each shift says what yours is.
+- **Jobs are random and change every shift.** Nobody gets the same job twice in a row, and everybody gets round to all of them. **Why:** no job is equally fun for everyone, but one shift of any of them is fine. A card before each shift says what yours is.
 - A job is closed to the others while somebody has it. If that player leaves, it is open to all until the next shift. Somebody who joins late takes over an empty seat, or gets a job at the next shift.
 - From three players on, one plane is already at a gate when the first shift starts. **Why:** otherwise half the crew waits for the first landing.
 - Every run begins in the lobby. Players type their names, and the run starts once everybody is ready.

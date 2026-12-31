@@ -163,7 +163,7 @@ export const projects = {
     tier: 'uncommon',
     name: 'Casino tower',
     group: 'City',
-    benefit: 'Most gate jobs take 1.5s.',
+    benefit: 'Gate jobs take half the time.',
     cost: 'A tower blocks the airspace beside downtown.',
   },
   council: {

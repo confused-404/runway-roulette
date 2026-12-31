@@ -1,5 +1,6 @@
 import { turnReach, route } from '../airport/taxi.js'
-import { airfield, aircraftSize, portalsFor, runwayFits } from '../airport/airfield.js'
+import { airfield, aircraftSize, portalsFor, runwayFits, standBy } from '../airport/airfield.js'
+import { traitOf } from '../airport/terminals.js'
 import {
   add,
   coordinate,
@@ -14,7 +15,7 @@ import {
 } from '../geometry/geometry.js'
 import { position } from './flight.js'
 import { gateReason, permittedGate } from './movement.js'
-import { taxiPace } from './pressure.js'
+import { backingTime, taxiPace } from './pressure.js'
 import { manual } from './roles.js'
 
 // Routes over the taxiways. A route is a list of node numbers, drawn by a
@@ -91,15 +92,15 @@ export function routeReason(s, p, list) {
     return runwayFits(strip, size) ? 'Too little runway from here' : 'Runway too short'
   return ''
 }
-// Cut corners inside the taxiway shoulders.
-export function roundTurns(line, stop = -1) {
+// Cut corners inside the taxiway shoulders, except where the plane stops.
+export function roundTurns(line, ...stops) {
   const out = [line[0]]
   for (let i = 1; i < line.length - 1; i++) {
     const a = line[i - 1],
       b = line[i],
       c = line[i + 1]
     const turn = dot(unit(a, b), unit(b, c))
-    if (turn > 0.995 || turn < -0.96 || i === stop) {
+    if (turn > 0.995 || turn < -0.96 || stops.includes(i)) {
       out.push(b)
       continue
     }
@@ -133,6 +134,23 @@ function upTo(points, d) {
 function pointAt(points, d) {
   return upTo(points, d).at(-1)
 }
+// Leaving a gate: the plane backs out to the taxiway at half speed and stands
+// there before it drives on. A new route during that time does not shorten it.
+function backOut(s, p, line) {
+  let at, hold
+  if (p.state === 'At gate') {
+    const stand = standBy(airfield(s), p.gate)
+    if (!stand || traitOf(stand).drivesOut) return null
+    at = stand.join
+    hold = backingTime(s, p)
+  } else if (p.state === 'Taxiing' && p.back && p.age < p.back.roll + p.back.hold) {
+    at = p.back.at
+    hold = p.back.hold - Math.max(0, p.age - p.back.roll)
+  }
+  if (!hold) return null
+  const corner = line.findIndex((q) => near(q, at))
+  return corner < 0 ? null : { at, hold, corner, way: length(line.slice(0, corner + 1)) }
+}
 // The track of a drawn route: what to put on the flight. A route that ends at
 // a runway stops short of it, and `entry` says where it will line up.
 export function taxiTrack(s, p, list) {
@@ -142,7 +160,8 @@ export function taxiTrack(s, p, list) {
   const line = [from, ...list.map((i) => nodes[i].at)].filter((q, i, all) => !i || !near(q, all[i - 1]))
   const pad = p.out && plan.facilities.find((f) => f.kind === 'deice')
   const stop = pad ? line.findIndex((q) => near(q, pad.at)) : -1
-  let track = roundTurns(line, stop)
+  const out = backOut(s, p, line)
+  let track = roundTurns(line, stop, out ? out.corner : -1)
   const end = line.at(-1),
     strip = p.out && entryAt(plan, end)
   let entry
@@ -153,10 +172,20 @@ export function taxiTrack(s, p, list) {
     entry = { runway: strip.id, at: end }
   }
   if (track.length < 2) track.push(track[0])
-  const pace = taxiPace(s)
+  const speed = taxiSpeed * taxiPace(s),
+    total = length(track)
+  let travel = Math.max(0.05, total / speed),
+    back
+  if (out) {
+    const { way, hold } = out,
+      roll = (way / speed) * 2
+    back = { at: out.at, part: Math.min(1, way / (total || 1)), roll, hold }
+    travel += roll / 2 + hold
+  }
   return {
     track,
-    travel: Math.max(0.05, length(track) / (taxiSpeed * pace)),
+    travel,
+    ...(back ? { back } : {}),
     ...(stop >= 0 ? { pad: length(track.slice(0, track.findIndex((q) => near(q, pad.at)) + 1)) } : {}),
     ...(entry ? { entry } : {}),
   }

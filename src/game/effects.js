@@ -147,5 +147,5 @@ export function worsen(s, id) {
   return id
 }
 export const strainTotal = (s) => Object.values(s.strains ?? {}).reduce((n, v) => n + v, 0)
-export const usualShift = 75
+export const usualShift = 105
 export const shiftLength = (s) => events[s.event]?.time ?? usualShift

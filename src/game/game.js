@@ -9,10 +9,10 @@ import { rush, rushTime } from './civic.js'
 import { bumpTime, closeCalls, contacts, runwayUnder } from './collisions.js'
 import { settleImpact } from './community.js'
 import { effect, extra, fire, hasEvent, level, power, spend } from './effects.js'
-import { beyond, divertTime, loop, position, takeoff, takeoffSpeed } from './flight.js'
+import { beyond, divertTime, loop, position, progress, takeoff, takeoffSpeed } from './flight.js'
 import { bounces, crossing, elsewhere, meteor, popped, visit } from './oddities.js'
 import { drive } from './orders.js'
-import { arrived, canWaveOff, jobFor, maxShifts, needsDeice, types } from './planes.js'
+import { arrived, canWaveOff, jobFor, maxShifts, needsDeice, services, types } from './planes.js'
 import { clockPace, jobsStopped, patience, promptFor, spacing, turnaround, wakeOf } from './pressure.js'
 import { manual, passJobs } from './roles.js'
 import { endShift } from './shifts.js'
@@ -294,6 +294,8 @@ function timers(s, p, dt, { wet, stopped, clocks, burn }) {
     p.step++
     delete p.remaining
   }
+  // A long stay begins once the gate jobs are done.
+  if (p.state === 'At gate' && p.layover && p.step >= services.length) p.layover = Math.max(0, p.layover - dt)
   if (['Inbound', 'Flying', 'Holding', 'Going around'].includes(p.state)) {
     const [x, , z] = position(p),
       over = tileAt([x, z])
@@ -389,7 +391,7 @@ const stages = {
   },
   Taxiing(s, p) {
     const pad = p.pad !== undefined && p.track && p.pad / length(p.track)
-    if (pad !== false && p.age >= pad * p.travel && needsDeice(s, p) && !p.pause) {
+    if (pad !== false && progress(p, p.age) >= pad && needsDeice(s, p) && !p.pause) {
       p.pause = 3
       delete p.pad
     }

@@ -14,6 +14,8 @@ import {
   extraFlights,
   fuelShare,
   heavyOdds,
+  layoverOdds,
+  layoverTime,
   maydayFuel,
   maydayOdds,
   turnaround,
@@ -124,6 +126,7 @@ export function spawn(s, underway = 0, back) {
     s.notice = 'Mayday · ' + id + ' is low on fuel · Landing it earns a diversion'
     s.ttl = 4
   }
+  if (!p.mayday && roll(luck(s), 'layover', id) < layoverOdds(s)) p.layover = layoverTime
   fire(s, 'spawn', p)
   s.planes.push(p)
   return true

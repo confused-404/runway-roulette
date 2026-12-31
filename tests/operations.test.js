@@ -130,7 +130,7 @@ test('gate crews and times follow projects and cards', () => {
   assert.equal(serviceCapacity(s, 'fuel'), 1)
   assert.equal(serviceCapacity(alone(1, ['bypass', 'maintenance']), 'fuel'), 2)
   const p = parked(s, 'FL1', 'B')
-  assert.equal(serviceSeconds(s, p), 3)
+  assert.equal(serviceSeconds(s, p), 7)
   s.perks = { coffee: 2 }
-  assert.ok(Math.abs(serviceSeconds(s, p) - 3 / 1.3) < 1e-9)
+  assert.ok(Math.abs(serviceSeconds(s, p) - 7 / 1.3) < 1e-9)
 })

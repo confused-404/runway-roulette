@@ -42,12 +42,17 @@ export async function until(page, check, timeout = 20000) {
   }
   throw Error('Waited too long for ' + check)
 }
-// Ready up, vote for the first card, and wait for the shift to begin.
+// Take the first building and the first perk.
+export async function vote(page) {
+  await page.waitForSelector('dialog:not(.reveal) .offers')
+  await page.click('[data-vote=site] button')
+  await page.click('[data-vote=vote] button')
+}
+// Ready up, vote, and wait for the shift to begin.
 export async function start(...pages) {
   for (const page of pages) await page.click('#ready')
   for (const page of pages) await until(page, (s) => s.phase === 'vote')
-  await pages[0].waitForSelector('dialog:not(.reveal) .offers button')
-  for (const page of pages) await page.click('.offers button')
+  for (const page of pages) await vote(page)
   await until(pages[0], (s) => s.phase === 'live', 25000)
   // Keys do nothing until the page itself has put the job card away.
   for (const page of pages) await page.waitForFunction(() => !document.querySelector('dialog').open)

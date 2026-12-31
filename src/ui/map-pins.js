@@ -1,4 +1,5 @@
 import { airfield, classes } from '../airport/airfield.js'
+import { traitOf } from '../airport/terminals.js'
 import { luckyGate } from '../game/cards/tools.js'
 import { level } from '../game/effects.js'
 import { rush } from '../game/civic.js'
@@ -27,7 +28,7 @@ function rebuild(plan) {
     const el = document.createElement('button')
     el.className = 'pin stand'
     el.onclick = () => send('gate', session.selected, g.id)
-    el.innerHTML = '<b>Gate </b>' + g.id + badge(g.size) + '<small></small>'
+    el.innerHTML = '<b>Gate </b>' + g.id + badge(g.size) + (traitOf(g).art ?? '') + '<small></small>'
     el.world = [...g.at, 0.4]
     el.dataset.size = g.size
     document.body.append(el)
@@ -62,7 +63,12 @@ export function updatePins(s, p) {
     const goes = s.planes.find((a) => a.goal === g.id)
     const note = goes ? ' ← ' + goes.id : ''
     if (el.lastChild.textContent !== note) el.lastChild.textContent = note
-    el.title = why || classes[g.size] + ' gate · ' + g.terminal + ' · ' + g.role
+    el.title =
+      (why ? why + ' · ' : '') +
+      [
+        classes[g.size] + (g.role === 'cargo' ? ' cargo gate' : ' gate'),
+        ...(traitOf(g).facts ?? []).map((f) => f.text),
+      ].join(' · ')
   }
 }
 function updateRunways(s, p, plan) {

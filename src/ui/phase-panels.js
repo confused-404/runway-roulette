@@ -1,13 +1,13 @@
 import { send } from './connection.js'
 import { roster } from './crew-panel.js'
-import { milestone, recap, report, trouble, voteCard } from './diagrams.js'
+import { milestone, news, recap, report, trouble, voteCard } from './diagrams.js'
 import { $, escape } from './dom.js'
 import { closePanel, dialog, openPanel, show } from './panels.js'
 import { gather, updateGather } from './lobby.js'
 import { roles } from '../game/roles.js'
 import { session } from './session.js'
 import { cardOf } from '../game/draft.js'
-import { ballot, maxShifts, voteTime } from '../game/game.js'
+import { maxShifts, voteTime } from '../game/game.js'
 
 // The furthest shift of endless games in this browser, and the planes launched.
 function best(s) {
@@ -55,6 +55,57 @@ function brief(s) {
     '</div><strong id="starts"></strong>'
   )
 }
+// The two votes of a break, one after the other. A player may go back.
+const votes = [
+  { key: 'site', list: 'sites', name: 'Building' },
+  { key: 'vote', list: 'offers', name: 'Perk' },
+]
+const open = () => votes.filter(({ list }) => session.state[list].length)
+const myself = () => session.crew.find((c) => c.id === session.me)
+function turnTo(key) {
+  for (const el of dialog.querySelectorAll('[data-vote]')) el.hidden = el.dataset.vote !== key
+  for (const el of dialog.querySelectorAll('[data-turn]'))
+    el.setAttribute('aria-pressed', String(el.dataset.turn === key))
+}
+const ballots = () =>
+  '<div class="turns">' +
+  open()
+    .map(
+      ({ key, name }, i) =>
+        '<button data-turn="' + key + '">' + (i + 1) + ' · ' + name + '<small></small></button>',
+    )
+    .join('') +
+  '</div>' +
+  open()
+    .map(
+      ({ key, list }) =>
+        '<div class="offers" data-vote="' +
+        key +
+        '" style="grid-template-columns:repeat(' +
+        session.state[list].length +
+        ',1fr)">' +
+        session.state[list].map((id) => voteCard(session.state, id)).join('') +
+        '</div>',
+    )
+    .join('')
+function castVote(key, id) {
+  send('vote', session.selected, id)
+  const next = open().find((v) => v.key !== key && !myself()?.[v.key])
+  if (next) turnTo(next.key)
+}
+function updateVotes() {
+  const mine = myself()
+  for (const { key, list } of open()) {
+    for (const id of session.state[list]) $(id).setAttribute('aria-pressed', String(mine?.[key] === id))
+    const tab = dialog.querySelector('[data-turn=' + key + '] small')
+    tab.textContent = mine?.[key] ? cardOf(mine[key]).name : 'Choose one'
+  }
+}
+const picks = (c) =>
+  open()
+    .filter(({ key }) => c[key])
+    .map(({ key }) => cardOf(c[key]).name)
+    .join(' + ') || 'deciding'
 // The waiting room, the jobs, pause, the vote and the final score follow the
 // room's phase.
 let last = ''
@@ -80,7 +131,6 @@ export function updatePhase() {
       $('resume').onclick = () => send('pause')
     } else if (phase === 'vote') {
       reveal()
-      const offers = ballot(session.state)
       show(
         phase,
         '<h2>' +
@@ -88,16 +138,17 @@ export function updatePhase() {
           '</h2><div id="countdown"><i></i></div>' +
           (shift ? report(session.state) : '') +
           trouble(session.state) +
-          '<div class="offers" style="grid-template-columns:repeat(' +
-          offers.length +
-          ',1fr)">' +
-          offers.map((id) => voteCard(session.state, id)).join('') +
-          '</div><p>' +
+          news(session.state) +
+          ballots() +
+          '<p>' +
           milestone(session.state) +
           ' Leftmost wins a tie.</p><strong id="votes"></strong>',
         false,
       )
-      for (const d of offers) $(d).onclick = () => send('vote', session.selected, d)
+      for (const { key, list } of open())
+        for (const id of session.state[list]) $(id).onclick = () => castVote(key, id)
+      for (const el of dialog.querySelectorAll('[data-turn]')) el.onclick = () => turnTo(el.dataset.turn)
+      turnTo((open().find(({ key }) => !myself()?.[key]) ?? open()[0])?.key ?? '')
     } else if (phase === 'over') {
       show(
         phase,
@@ -118,9 +169,7 @@ export function updatePhase() {
   if (phase === 'lobby' && openPanel() === 'gather') updateGather()
   if (phase === 'brief' && $('starts'))
     $('starts').textContent = 'Starts in ' + Math.ceil(session.state.brief)
-  if (phase === 'vote')
-    for (const id of ballot(session.state))
-      $(id).setAttribute('aria-pressed', String(session.crew.find((c) => c.id === session.me)?.vote === id))
+  if (phase === 'vote') updateVotes()
   if (phase === 'vote') {
     const bar = $('countdown')
     const left = Math.min(voteTime, session.state.voteTime)
@@ -133,5 +182,5 @@ export function updatePhase() {
     $('votes').textContent =
       Math.ceil(Math.min(voteTime, session.state.voteTime)) +
       's · ' +
-      session.crew.map((c) => c.name + ' · ' + (c.vote ? cardOf(c.vote).name : 'deciding')).join('   ')
+      session.crew.map((c) => c.name + ' · ' + picks(c)).join('   ')
 }

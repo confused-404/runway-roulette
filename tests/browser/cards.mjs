@@ -24,7 +24,8 @@ try {
   for (let i = 0; i < Math.max(ids.length, twists.length); i++) {
     game.phase = 'vote'
     game.voteTime = 10
-    game.offers = ['wide', 'cargo', 'north']
+    game.sites = ['wide', 'cargo']
+    game.offers = Object.keys(perks).slice(i % 20, (i % 20) + 3)
     game.drawn = { strain: ids[i % ids.length], event: twists[i % twists.length] }
     room.update()
     await page.waitForSelector('dialog[open] .trouble')

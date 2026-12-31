@@ -22,7 +22,7 @@ export function cattle(s) {
   const out = []
   for (let n = 0; ; n++) {
     const at = herd.from + n * herd.every
-    if (at + herd.lasts > (s.length ?? 75)) break
+    if (at + herd.lasts > (s.length ?? 105)) break
     out.push({ start: at - elapsed(s), end: at + herd.lasts - elapsed(s), n })
   }
   // In seconds from now, soonest first.

@@ -132,7 +132,18 @@ export function takeoffSpeed(p) {
   return mul(p.field.axis, ((run + 9) * 1.38) / takeoff)
 }
 // Rolling along the pavement, `t` seconds after setting off.
-export const surfacePosition = (p, t) => along(p.track, t / p.travel)
+export const surfacePosition = (p, t) => along(p.track, progress(p, t))
+// How much of its track a plane has covered. One that leaves a gate backs out
+// slowly over the first `part` of it, then stands there for `hold` seconds.
+export function progress(p, t) {
+  if (!p.back) return t / p.travel
+  const { part, roll, hold } = p.back
+  if (t < roll) return (part * t) / roll
+  const left = p.travel - roll - hold
+  if (t < roll + hold || left < 1e-6) return part
+  return part + ((1 - part) * (t - roll - hold)) / left
+}
+export const backing = (p) => p.state === 'Taxiing' && !!p.back && p.age < p.back.roll + p.back.hold
 function departurePosition(p, t) {
   if (t < p.travel) return place3(surfacePosition(p, t))
   const k = clamp((t - p.travel) / takeoff)
@@ -144,14 +155,16 @@ function departurePosition(p, t) {
   const height = p.steer ? loop.height - 0.38 : 7
   return [x, 0.38 + height * Math.max(0, (k - 0.51) / 0.49) ** 2, z]
 }
-// Which way a plane on a taxiway points, also when it stands still.
+// Which way a plane on a taxiway points, also when it stands still. Its nose
+// is toward the terminal while it backs out.
 export function rollingWay(p) {
   const a = surfacePosition(p, Math.max(0, Math.min(p.age, p.travel) - 0.05)),
     b = surfacePosition(p, Math.min(p.travel, p.age + 0.05))
   const x = b[0] - a[0],
     z = b[1] - a[1],
     n = Math.hypot(x, z)
-  return n > 1e-4 ? [x / n, z / n] : null
+  const way = p.back && p.age <= p.back.roll + 0.05 ? -1 : 1
+  return n > 1e-4 ? [(way * x) / n, (way * z) / n] : null
 }
 // Whether a plane on the ground stands still.
 export const still = (p) => !!(p.stop || p.stuck || p.pause) && p.state === 'Taxiing'

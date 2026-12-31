@@ -43,7 +43,7 @@ export const events = {
     art: '🐄',
     grade: 1,
     helps: ['fuel', 'clocks'],
-    bad: ['Cows cross the main runway twice, 8s each', 'Planes that land then go around'],
+    bad: ['Cows cross the main runway every 25s, for 8s', 'Planes that land then go around'],
     good: ['Circling burns no fuel while they cross'],
   },
   balloons: {
@@ -93,10 +93,10 @@ export const events = {
     name: 'Skeleton crew',
     art: '💀',
     grade: 1,
-    times: { jobs: 0.5 },
+    times: { jobs: 0.33 },
     helps: ['jobs'],
     bad: ['One crew does every gate job for the whole airport'],
-    good: ['It works twice as fast'],
+    good: ['It works three times as fast'],
   },
   quiet: {
     name: 'Quiet ramp',

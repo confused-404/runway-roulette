@@ -1,7 +1,7 @@
 import { airfield } from '../airport/airfield.js'
 import { along } from '../geometry/geometry.js'
 import { warnings } from '../game/collisions.js'
-import { position, rollout } from '../game/flight.js'
+import { position, progress, rollout } from '../game/flight.js'
 import { types } from '../game/game.js'
 import { arrived } from '../game/planes.js'
 import { cameraVersion, screen } from '../render/scene.js'
@@ -27,7 +27,7 @@ function route(p) {
     if (end > p.age) out.push(position(p, end - p.age))
     return out
   }
-  if (p.state === 'Taxiing' && !arrived(p)) return remaining(p.track, p.age / p.travel)
+  if (p.state === 'Taxiing' && !arrived(p)) return remaining(p.track, progress(p, p.age))
   return []
 }
 // What is left of a track, corner by corner.

@@ -5,7 +5,7 @@ import { pathClear, warnings } from './collisions.js'
 import { facing, position, rollout, takeoff } from './flight.js'
 import { command, fresh, startNextShift, startRun, tick } from './game.js'
 import { compatibleRunways, freeStands, servicePool } from './movement.js'
-import { airborne, atRunway, services, waiting } from './planes.js'
+import { airborne, atRunway, ready, services, waiting } from './planes.js'
 import { manual } from './roles.js'
 import { fly, launch, launchReason } from './steer.js'
 import { groundAt, nodeAt, origins, shortest, taxiTrack, nodesOf } from './taxiing.js'
@@ -24,8 +24,8 @@ export function exercise(seed, ids, controllers = 1, shifts = 2, { prepare, vote
   let peak = 0,
     peakPayload = 0,
     commands = 0
-  for (let t = 0; t < (shifts || 40) * 1100 && s.phase !== 'over'; t++) {
-    if (s.phase === 'vote') startNextShift(s, [vote?.(s) ?? s.offers[0]])
+  for (let t = 0; t < (shifts || 40) * 1400 && s.phase !== 'over'; t++) {
+    if (s.phase === 'vote') startNextShift(s, [vote?.(s)].flat())
     if (s.phase === 'live' && t % 5 === 0) {
       commands += dispatch(s, controllers)
       peak = Math.max(peak, s.planes.length)
@@ -134,7 +134,8 @@ function turnRound(s, plan, p, order) {
   if (p.stuck) return
   if (p.step < services.length) {
     if (manual(s, 'ramp') && !p.called && !p.remaining) order(p, 'service')
-  } else if (manual(s, 'ramp')) {
+  } else if (!ready(p)) return
+  else if (manual(s, 'ramp')) {
     const { join } = plan.stands.find((g) => g.id === p.gate)
     if (clearRoute(s, { ...p, out: true }, [nodeAt(plan.graph, join)])) order(p, 'push')
   } else toRunway(s, plan, { ...p, out: true }, origins(plan.graph, p.park), order)
@@ -184,6 +185,8 @@ function deliver(s, plan, order) {
       .filter(Boolean)[0]
     return !!path && order(t, 'drive', { nodes: path.map((n) => n.index) })
   }
+  // A bump leaves a truck standing in the way.
+  for (const t of s.trucks) if (t.stop && !t.stuck) order(t, 'stop')
   const free = (t) => !t.job && !t.track && !t.stuck
   for (const p of s.planes.filter((q) => wants(s, q)).sort((a, b) => a.due - b.due)) {
     const bay = net.node(net.bays.get(p.gate)),

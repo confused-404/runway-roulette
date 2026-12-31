@@ -1,6 +1,7 @@
-import { jobFor, services } from '../game/game.js'
+import { jobFor, ready, services } from '../game/game.js'
 import { airborne, arrived, atRunway, canWaveOff, steerable, waiting } from '../game/planes.js'
 import { hasEvent } from '../game/effects.js'
+import { backing } from '../game/flight.js'
 import { does, holders, manual, may, roleOf, steering } from '../game/roles.js'
 import { launchReason } from '../game/steer.js'
 import { session } from './session.js'
@@ -30,7 +31,7 @@ export function gesture(s, p) {
   if (!mine(s, 'ground')) return ''
   if (p.state === 'Taxiing') return 'taxi'
   if (p.state === 'Landing') return 'taxi'
-  if (p.state === 'At gate' && !rampIsManual(s) && p.step >= services.length) return 'taxi'
+  if (p.state === 'At gate' && !rampIsManual(s) && ready(p)) return 'taxi'
   return ''
 }
 const truckKinds = { bags: 1, loader: 1, fuel: 1, tug: 1, rescue: 1 }
@@ -59,6 +60,7 @@ export function actions(s, p) {
         action: 'service',
         off: !!p.remaining || !!p.called || !rampIsManual(s) || !gateDuty(s),
       }
+    else if (!ready(p)) first = none('Long stay ' + Math.ceil(p.layover) + 's')
     else if (rampIsManual(s)) first = { label: 'Push back', action: 'push', off: !gateDuty(s) }
     else first = none('Drag to taxi')
   } else if (p.out && p.state === 'Taxiing')
@@ -98,11 +100,12 @@ export function needsMe(s, p) {
   if (holds('ground')) {
     if (p.state === 'Taxiing' && p.stop) return true
     if (waiting(p) && (p.out || !rampIsManual(s) || p.goal)) return true
-    if (p.state === 'At gate' && p.step >= services.length && !rampIsManual(s)) return true
+    if (p.state === 'At gate' && ready(p) && !rampIsManual(s)) return true
   }
   if (holds('ramp')) {
     if (!p.out && !p.goal && (p.state === 'Landing' || p.state === 'Taxiing')) return true
-    if (p.state === 'At gate' && !p.remaining && !p.called) return true
+    if (p.state === 'At gate' && !p.remaining && !p.called && (p.step < services.length || ready(p)))
+      return true
   }
   return false
 }
@@ -112,10 +115,12 @@ export function status(s, p) {
   if (p.pause) return 'De-ice'
   switch (p.state) {
     case 'At gate':
-      if (p.step >= services.length) return 'Ready'
+      if (ready(p)) return 'Ready'
+      if (p.step >= services.length) return 'Long stay ' + Math.ceil(p.layover) + 's'
       return jobFor(p) + (p.called && !p.remaining ? '…' : '')
     case 'Taxiing':
       if (p.stop) return 'Stopped'
+      if (backing(p)) return 'Backing out'
       if (atRunway(p)) return 'Ready for takeoff'
       if (waiting(p)) return !p.out && rampIsManual(s) && !p.goal ? 'Needs a gate' : 'Needs a route'
       return p.goal ? 'To ' + p.goal : 'Taxiing'

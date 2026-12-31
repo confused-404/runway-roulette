@@ -1,4 +1,6 @@
+import { airfield, aircraftSize, standBy } from '../airport/airfield.js'
 import { has } from '../airport/projects.js'
+import { traitOf } from '../airport/terminals.js'
 import { brew } from './airspace.js'
 import { effect, extra, hasEvent } from './effects.js'
 import { powerCut } from './cards/events.js'
@@ -16,13 +18,23 @@ export const crewGap = [0, 21, 16, 13.5, 11.5, 10.5]
 export const fuelShare = (s, p) => Math.max(0.5, effect(s, 'fuel', p))
 export const turnaround = (s, p) =>
   Math.max(
-    30,
-    70 +
+    45,
+    90 +
       (p?.kind === 4 ? 12 : 0) +
       (has(s, 'boulevard') ? 15 : 0) +
       (has(s, 'deice') && ![1, 3].includes(p?.kind) ? 20 : 0) +
+      (p?.gate ? (traitOf(standBy(airfield(s), p.gate)).due ?? 0) : 0) +
+      (p?.layover ?? 0) +
       extra(s, 'due', p),
   )
+// The rules at the gates come in one at a time. From the second shift on, a
+// plane that backs out stands in the taxiway for a moment before it can drive.
+export const backingFrom = 2
+export const backingTime = (s, p) => (s.shift < backingFrom ? 0 : [0, 2, 3, 4.5][aircraftSize(p.kind)])
+// From the third shift on, some arrivals stay at their gate for longer.
+export const layoverFrom = 3
+export const layoverTime = 35
+export const layoverOdds = (s) => (s.shift < layoverFrom ? 0 : 0.2)
 export const airPace = (s) => effect(s, 'speed')
 export const taxiPace = (s) => effect(s, 'taxi') * (has(s, 'repave') ? 1.25 : 1)
 export const jobPace = (s, p) => effect(s, 'jobs', p)

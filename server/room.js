@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { fresh, startNextShift, startRun, tick, ballot } from '../src/game/game.js'
+import { fresh, startNextShift, startRun, tick } from '../src/game/game.js'
 
 export const reservationMs = 45000
 const slots = [1, 2, 3, 4, 5]
@@ -50,25 +50,30 @@ export function seat(room, c, ticket, now = Date.now()) {
   c.name = cleanName(c.name) || prior?.name || 'Player ' + id
   c.ready = false
   c.ticket = randomUUID()
-  c.vote =
-    sameRun && s.phase === 'vote' && prior.shift === s.shift && s.offers.includes(prior.vote)
-      ? prior.vote
-      : null
+  const again = (key, list) =>
+    sameRun && s.phase === 'vote' && prior.shift === s.shift && list.includes(prior[key]) ? prior[key] : null
+  c.site = again('site', s.sites)
+  c.vote = again('vote', s.offers)
   if (prior) room.held.delete(ticket)
   room.players.push(c)
   count(room)
   return true
 }
+// Everybody has a building in `site` and a perk in `vote`, or time is up.
 export function resolveVote(room) {
   const s = room.game
-  if (!room.players.length || s.phase !== 'vote' || (s.voteTime > 0 && !room.players.every((c) => c.vote)))
-    return
-  startNextShift(s, room.players.map((c) => c.vote).filter(Boolean))
-  for (const c of room.players) c.vote = null
+  if (!room.players.length || s.phase !== 'vote') return
+  const done = (c) => (c.site || !s.sites.length) && (c.vote || !s.offers.length)
+  if (s.voteTime > 0 && !room.players.every(done)) return
+  startNextShift(s, room.players.flatMap((c) => [c.site, c.vote]).filter(Boolean))
+  for (const c of room.players) c.site = c.vote = null
 }
 export function cast(room, c, to) {
-  if (room.game.phase !== 'vote' || !room.players.includes(c) || !ballot(room.game).includes(to)) return false
-  c.vote = to
+  const { phase, sites, offers } = room.game
+  if (phase !== 'vote' || !room.players.includes(c)) return false
+  if (sites.includes(to)) c.site = to
+  else if (offers.includes(to)) c.vote = to
+  else return false
   resolveVote(room)
   return true
 }
@@ -81,6 +86,7 @@ export function release(room, c, leaving = false, now = Date.now()) {
       id: c.id,
       name: c.name,
       selected: c.selected,
+      site: c.site,
       vote: c.vote,
       shift: s.shift,
       run: room.run,
@@ -100,6 +106,7 @@ export function resetRoom(room, seed, salt = 0) {
   room.run++
   count(room)
   for (const a of room.players) {
+    a.site = null
     a.vote = null
     a.ready = false
     a.selected = undefined

@@ -45,7 +45,14 @@ function broadcast(r) {
   for (const c of r.players) if (!known(c.selected)) c.selected = r.game.planes[0]?.id
   const data = {
     game: r.game,
-    crew: r.players.map(({ id, name, ready, selected, vote }) => ({ id, name, ready, selected, vote })),
+    crew: r.players.map(({ id, name, ready, selected, site, vote }) => ({
+      id,
+      name,
+      ready,
+      selected,
+      site,
+      vote,
+    })),
   }
   const packet = JSON.stringify(data)
   for (const c of r.players) if (c.readyState === 1 && c.bufferedAmount < 65536) c.send(packet)

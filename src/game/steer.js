@@ -185,7 +185,7 @@ export function launch(s, p) {
   p.impact = communityImpact(s, p.kind, strip.id, true)
   // How long it stood at the runway.
   p.wasted = s.clock - (p.idle ?? s.clock)
-  for (const key of ['entry', 'cleared', 'stop', 'gate', 'pad', 'idle']) delete p[key]
+  for (const key of ['entry', 'cleared', 'stop', 'gate', 'pad', 'back', 'idle']) delete p[key]
 }
 // Off the ground: join the others in the air, along the line already drawn.
 export function liftOff(s, p) {

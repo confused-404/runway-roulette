@@ -1,3 +1,4 @@
+import { ready } from '../game/planes.js'
 import { $, icon, refreshIcons } from './dom.js'
 
 // Short effects for what happens in the room. Files are described in
@@ -71,7 +72,7 @@ export function hear(before, s) {
     const roll = p.travel
     if (p.state === 'Departing' && q.state === 'Departing' && q.age < roll && p.age >= roll) play('launch')
     if (p.remaining && !q.remaining) play(jobs(p))
-    if (p.step === 3 && q.step === 2) play('ready')
+    if (p.state === 'At gate' && ready(p) && !ready(q)) play('ready')
     if (p.pause && !q.pause) play('deice')
     if (p.stop && !q.stop) play('holdshort')
     if (q.stop && !p.stop) play('release')

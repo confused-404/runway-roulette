@@ -3,7 +3,7 @@ import { available, history, projects } from '../airport/projects.js'
 import { nearestHold, walled } from './airspace.js'
 import { demand, spawn, spawnParked } from './arrivals.js'
 import { earn, heal } from './cards/tools.js'
-import { draft, kindOf } from './draft.js'
+import { draft, draftSites, kindOf } from './draft.js'
 import { cards, fire, level, shiftLength, take, usualShift, worsen } from './effects.js'
 import { position } from './flight.js'
 import { airborne, canWaveOff } from './planes.js'
@@ -17,8 +17,9 @@ import { fleet, settleTrucks } from './trucks.js'
 // ("brief") and the shift itself ("live"), until the lives are gone ("over").
 // The board shows the trouble first, then opens the vote.
 export const revealTime = 4
-export const voteTime = 16
-export const ballot = (s) => (s.offers?.length ? s.offers : draft(s))
+export const voteTime = 24
+// Two votes at once: a building from `sites`, and a perk from `offers`.
+export const ballot = (s) => [...(s.sites ?? []), ...s.offers]
 // Bigger crews start with an airport that has work for all of them.
 export const openingFor = (crew) =>
   [[], [], [], ['east'], ['parallel', 'south'], ['parallel', 'south', 'north']][Math.min(5, crew)]
@@ -32,6 +33,7 @@ export function fresh(seed = 1, initial = [], shiftCount = 0, salt = 0) {
     shift: 0,
     shiftCount,
     projects: [...initial],
+    sites: [],
     offers: [],
     time: usualShift,
     lives: 3,
@@ -47,6 +49,7 @@ export function fresh(seed = 1, initial = [], shiftCount = 0, salt = 0) {
     wake: 0,
     wakes: {},
     letters: {},
+    // What the last votes brought: a building and a perk.
     deal: '',
     choice: '',
     // Cards in force, by level. `drawn` is what comes with the next shift and
@@ -112,8 +115,9 @@ export function startRun(s) {
 }
 export function openVote(s) {
   s.drawn = drawTrouble(s)
+  s.sites = draftSites(s)
   s.offers = draft(s)
-  s.seen = { ...s.seen, ...Object.fromEntries(s.offers.map((id) => [id, s.shift])) }
+  s.seen = { ...s.seen, ...Object.fromEntries(ballot(s).map((id) => [id, s.shift])) }
   s.phase = 'vote'
   s.voteTime = revealTime + voteTime
 }
@@ -127,23 +131,27 @@ export function endShift(s, over) {
 }
 export function startNextShift(s, votes) {
   if (s.phase !== 'vote') return
-  const options = ballot(s)
-  // Raw votes are validated by the room too. Ties use the printed order.
-  const valid = votes.filter((v) => options.includes(v))
-  const count = (id) => valid.filter((v) => v === id).length
-  const deal = options.slice().sort((a, b) => count(b) - count(a))[0]
-  s.choice = deal ?? ''
+  // Ties use the printed order, and so do votes that nobody took part in.
+  const count = (id) => votes.filter((v) => v === id).length
+  const winner = (options) => options.slice().sort((a, b) => count(b) - count(a))[0]
+  const won = [winner(s.sites ?? []), winner(s.offers)].filter(Boolean)
+  const deal = won.find((id) => kindOf(id) === 'build'),
+    card = won.find((id) => kindOf(id) !== 'build')
+  s.choice = card ?? deal ?? ''
+  s.deal = ''
+  s.added = []
   s.gained = []
   const { strain = '', event = '' } = s.drawn ?? {}
   if (strain) worsen(s, strain)
   s.notice = 'Shift ' + (s.shift + 1)
-  if (deal && kindOf(deal) !== 'build') {
-    s.deal = ''
-    s.added = []
-    take(s, deal)
-    s.notice = cards[deal].name + (level(s, deal) > 1 ? ' · Level ' + level(s, deal) : '')
+  if (deal) construct(s, deal)
+  if (card) {
+    const news = deal ? s.notice : ''
+    take(s, card)
+    s.notice = cards[card].name + (level(s, card) > 1 ? ' · Level ' + level(s, card) : '')
     if (s.gained.length) s.notice += ' · ' + s.gained.map((id) => cards[id].name).join(', ')
-  } else if (deal) construct(s, deal)
+    if (news) s.notice = news + ' · ' + s.notice
+  }
   // Surviving five shifts earns back a life.
   if (s.shift && s.shift % milestoneEvery === 0) {
     s.stats.milestones++
@@ -168,6 +176,7 @@ export function beginShift(s) {
   s.length = shiftLength(s)
   s.time = s.length
   s.ttl = 6
+  s.sites = []
   s.offers = []
   s.voteTime = 0
   dealRoles(s)
@@ -195,7 +204,7 @@ function construct(s, deal) {
   s.projects = next
   s.deal = deal
   if (deal === 'estates') earn(s, 3)
-  s.notice = projects[deal].name + ' approved · Shift ' + (s.shift + 1)
+  s.notice = projects[deal].name + ' approved'
   settleTrucks(s)
   for (const p of s.planes) {
     // Lines drawn for the old airport may lead through a new tower, or to the

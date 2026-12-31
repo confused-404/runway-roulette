@@ -47,7 +47,7 @@ test('a disconnected solo map freezes and the ticket restores selection with a n
   assert.ok(seat(room, freshGuest, c.ticket, 35002))
   assert.notEqual(freshGuest.id, c.id)
   advanceRoom(room, 1, 35003)
-  assert.equal(room.game.time, 74)
+  assert.equal(room.game.time, 104)
 })
 test('five reserved seats, expiration and explicit leave obey room capacity', () => {
   const { room, crew } = setup(5)
@@ -62,6 +62,11 @@ test('five reserved seats, expiration and explicit leave obey room capacity', ()
   release(other, last, true)
   assert.equal(advanceRoom(other, 0.1), false)
 })
+// The perk is the vote under test, so everybody agrees on the building.
+const both = (room, c, perk) => {
+  cast(room, c, room.game.sites[0])
+  return cast(room, c, perk)
+}
 function board(room) {
   room.game.time = 0.01
   advanceRoom(room, 0.1, 1500)
@@ -72,12 +77,12 @@ test('two simultaneous parties of five and two keep separate clocks, votes and r
     b = setup(2, 5)
   board(a.room)
   const [left, middle, right] = a.room.game.offers
-  for (const [i, c] of a.crew.entries()) cast(a.room, c, [middle, right, right, middle, left][i])
+  for (const [i, c] of a.crew.entries()) both(a.room, c, [middle, right, right, middle, left][i])
   assert.equal(a.room.game.shift, 2)
   assert.equal(a.room.game.choice, middle)
-  assert.equal(b.room.game.time, 75)
+  assert.equal(b.room.game.time, 105)
   assert.equal(b.room.game.shift, 1)
-  assert.equal(b.room.game.projects.length, 2)
+  assert.equal(b.room.game.projects.length, 3)
   a.room.game.phase = 'over'
   resetRoom(a.room, 456)
   assert.equal(a.room.game.seed, 13)
@@ -90,10 +95,13 @@ test('two simultaneous parties of five and two keep separate clocks, votes and r
   board(b.room)
   const [first, second] = b.room.game.offers
   assert.equal(cast(b.room, b.crew[0], 'constructor'), false)
-  cast(b.room, b.crew[0], second)
+  both(b.room, b.crew[0], second)
+  assert.equal(b.room.game.phase, 'vote')
   cast(b.room, b.crew[1], first)
+  assert.equal(b.room.game.phase, 'vote', 'a perk without a building is half a vote')
+  cast(b.room, b.crew[1], b.room.game.sites[1])
   assert.equal(b.room.game.choice, first)
-  assert.ok(b.crew.every((c) => !c.vote))
+  assert.ok(b.crew.every((c) => !c.vote && !c.site))
 })
 test('ballots resolve when a nonvoter drops and an old vote never crosses shifts', () => {
   const {
@@ -102,12 +110,13 @@ test('ballots resolve when a nonvoter drops and an old vote never crosses shifts
   } = setup(3)
   board(room)
   const pick = room.game.offers[1]
-  cast(room, a, pick)
+  both(room, a, pick)
   release(room, a, false, 1550)
   const replacement = {}
   assert.ok(seat(room, replacement, a.ticket, 1600))
   assert.equal(replacement.vote, pick)
-  cast(room, b, pick)
+  assert.equal(replacement.site, room.game.sites[0])
+  both(room, b, pick)
   release(room, c, false, 1650)
   assert.equal(room.game.choice, pick)
   assert.equal(room.game.shift, 2)
@@ -116,14 +125,14 @@ test('ballots resolve when a nonvoter drops and an old vote never crosses shifts
   board(room)
   const second = room.game.offers[1]
   cast(room, b, second)
-  advanceRoom(room, 19.9, 1700)
+  advanceRoom(room, 27.9, 1700)
   assert.equal(room.game.phase, 'vote')
   advanceRoom(room, 0.2, 1800)
   assert.equal(room.game.choice, second)
   advanceRoom(room, 8, 1810)
   board(room)
   const blank = room.game.offers[0]
-  advanceRoom(room, 20.1, 1900)
+  advanceRoom(room, 28.1, 1900)
   assert.equal(room.game.choice, blank)
   assert.equal(room.game.shift, 4)
 })

@@ -1,5 +1,5 @@
 import { burnRate, needsDeice, stormBurn, types } from '../game/game.js'
-import { airborne } from '../game/planes.js'
+import { airborne, ready } from '../game/planes.js'
 import { blindTo } from '../game/cards/events.js'
 import { same, stormTiles, tileAt } from '../game/airspace.js'
 import { hasEvent } from '../game/effects.js'
@@ -85,6 +85,7 @@ export function updateTags(s) {
       el.querySelector('small'),
       (a.vip > 0 ? ' ★ ' + Math.ceil(a.vip) + 's' : '') +
         ' ' +
+        (a.layover > 0 && !ready(a) ? '⏳ ' : '') +
         (urgent ? fuelLeft(s, a) : status(s, a)) +
         (a.state === 'At gate' && needsDeice(s, a) ? ' ❄' : '') +
         clock,
