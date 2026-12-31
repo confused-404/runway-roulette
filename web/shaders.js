@@ -118,33 +118,51 @@ precision highp float;
 in vec2 vUv;
 uniform float uTime;
 uniform float uWindIntensity;
+uniform float uStormIntensity;
+uniform float uLightning;
 
 out vec4 fragColor;
 
 void main() {
-  // Sunlit airport tarmac & daylight horizon backdrop
-  vec3 bottomApron = vec3(0.20, 0.24, 0.31);
-  vec3 midTarmac   = vec3(0.27, 0.33, 0.42);
-  vec3 horizonHaze = vec3(0.56, 0.72, 0.86);
-  vec3 upperSky    = vec3(0.32, 0.56, 0.82);
+  // Panoramic daylight airport sky & distant airfield horizon
+  vec3 bottomApron = vec3(0.14, 0.18, 0.25);
+  vec3 midTarmac   = vec3(0.22, 0.28, 0.36);
+  vec3 horizonHaze = vec3(0.66, 0.80, 0.92);
+  vec3 midSky      = vec3(0.36, 0.62, 0.88);
+  vec3 upperSky    = vec3(0.18, 0.42, 0.74);
 
   float y = clamp(vUv.y, 0.0, 1.0);
   vec3 col;
-  if (y < 0.62) {
-    col = mix(bottomApron, midTarmac, smoothstep(0.0, 0.62, y));
-  } else if (y < 0.80) {
-    col = mix(midTarmac, horizonHaze, smoothstep(0.62, 0.80, y));
+  if (y < 0.56) {
+    col = mix(bottomApron, midTarmac, smoothstep(0.0, 0.56, y));
+  } else if (y < 0.68) {
+    col = mix(midTarmac, horizonHaze, smoothstep(0.56, 0.68, y));
+  } else if (y < 0.84) {
+    col = mix(horizonHaze, midSky, smoothstep(0.68, 0.84, y));
   } else {
-    col = mix(horizonHaze, upperSky, smoothstep(0.80, 1.0, y));
+    col = mix(midSky, upperSky, smoothstep(0.84, 1.0, y));
   }
 
-  // Subtle radial vignette so the bright central diorama pops
-  vec2 d = vUv - vec2(0.5, 0.48);
-  float vig = 1.0 - dot(d, d) * 0.35;
-  col *= vig;
+  // Soft distant cloud wisps in the upper sky
+  float skyMask = smoothstep(0.66, 0.82, y);
+  float cloudWave = sin(vUv.x * 9.0 + uTime * 0.08) * cos(vUv.x * 4.5 - uTime * 0.04);
+  float cloudBand = smoothstep(0.25, 0.85, cloudWave * 0.5 + 0.5) * skyMask * 0.08;
+  col += vec3(0.95, 0.97, 1.0) * cloudBand;
 
-  // Cool arctic tint when crosswind is active
-  col = mix(col, col * vec3(0.84, 0.96, 1.12), clamp(uWindIntensity, 0.0, 1.0) * 0.45);
+  // Storm mood darkening when a storm cell is over a runway
+  float storm = clamp(uStormIntensity, 0.0, 1.0);
+  col = mix(col, col * vec3(0.62, 0.66, 0.80), storm * 0.55);
+
+  // Brief sky flash on lightning strike
+  col += vec3(0.75, 0.88, 1.0) * clamp(uLightning, 0.0, 1.0) * skyMask * 0.55;
+
+  // Cool wind tint when crosswind is active
+  col = mix(col, col * vec3(0.84, 0.96, 1.12), clamp(uWindIntensity, 0.0, 1.0) * 0.42);
+
+  // Subtle radial vignette so the bright central control tower & airspace pop
+  vec2 d = vUv - vec2(0.5, 0.48);
+  float vig = 1.0 - dot(d, d) * 0.30;
+  col *= vig;
 
   fragColor = vec4(col, 1.0);
 }

@@ -1,4 +1,4 @@
-// RUNWAY RUSH — Zero-Dependency Hand-Written JSON Serializer
+// RUNWAY RUSH — Zero-Dependency Hand-Written JSON Serializer (Real-ATC Schema)
 // Strictly matches docs/WASM_CONTRACT.md Section 4
 
 use std::fmt::Write;
@@ -9,7 +9,6 @@ use crate::types::*;
 
 #[inline]
 fn write_f2(out: &mut String, v: f32) {
-    // Clean, compact 2-decimal float (avoiding -0.00 or NaN)
     let clean = if v.is_finite() {
         if v.abs() < 0.005 { 0.0 } else { v }
     } else {
@@ -23,7 +22,7 @@ fn write_item_opt(out: &mut String, item: Option<Item>) {
     match item {
         None => out.push_str("null"),
         Some(it) => {
-            let _ = write!(out, "{{\"k\":{},\"m\":{}}}", it.kind as u8, it.mask);
+            let _ = write!(out, "{{\"k\":{}}}", it.kind as u8);
         }
     }
 }
@@ -56,11 +55,12 @@ pub fn serialize_level_meta(out: &mut String) {
         write_escaped_str(out, lv.subtitle);
         let _ = write!(
             out,
-            ",\"width\":{},\"height\":{},\"duration\":{},\"prep_grace\":{},\"recipes\":[",
+            ",\"width\":{},\"height\":{},\"duration\":{},\"prep_grace\":{},\"runway_count\":{},\"recipes\":[",
             lv.width,
             lv.height,
             lv.duration as u32,
-            lv.prep_grace
+            lv.prep_grace,
+            lv.runway_count
         );
         for (ri, r) in lv.recipes.iter().enumerate() {
             if ri > 0 {
@@ -85,8 +85,8 @@ pub fn serialize_level_static(gs: &GameState, out: &mut String) {
     let lv = &gs.level;
     let _ = write!(
         out,
-        "{{\"level_idx\":{},\"width\":{},\"height\":{},\"runway_z\":-3.0,\"tiles\":[",
-        lv.idx, lv.width, lv.height
+        "{{\"level_idx\":{},\"width\":{},\"height\":{},\"runway_count\":{},\"tiles\":[",
+        lv.idx, lv.width, lv.height, lv.runway_count
     );
     for (i, t) in lv.tiles.iter().enumerate() {
         if i > 0 {
@@ -132,9 +132,19 @@ pub fn serialize_state(gs: &GameState, out: &mut String) {
     // stats
     let _ = write!(
         out,
-        ",\"stats\":{{\"dispatched\":{},\"tips\":{},\"failed\":{},\"max_combo\":{},\"stars\":{}}}",
-        gs.stats.dispatched, gs.stats.tips, gs.stats.failed, gs.stats.max_combo, gs.stats.stars
+        ",\"stats\":{{\"dispatched\":{},\"tips\":{},\"tcas_saved\":{},\"failed\":{},\"max_combo\":{},\"stars\":{}}}",
+        gs.stats.dispatched,
+        gs.stats.tips,
+        gs.stats.tcas_saved,
+        gs.stats.failed,
+        gs.stats.max_combo,
+        gs.stats.stars
     );
+
+    // radio_alert
+    let _ = write!(out, ",\"radio_alert\":{{\"code\":{},\"t\":", gs.radio_alert.code);
+    write_f2(out, gs.radio_alert.t);
+    out.push('}');
 
     // wind
     let _ = write!(out, ",\"wind\":{{\"state\":{},\"dx\":", gs.wind.state);
@@ -152,6 +162,88 @@ pub fn serialize_state(gs: &GameState, out: &mut String) {
         gs.spark.active, gs.spark.x, gs.spark.y
     );
     write_f2(out, gs.spark.t);
+    out.push('}');
+
+    // runways
+    out.push_str(",\"runways\":[");
+    for (i, rwy) in gs.runways.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{{\"id\":{},\"z\":", rwy.id);
+        write_f2(out, rwy.z);
+        let _ = write!(
+            out,
+            ",\"occupied\":{},\"storm_blocked\":{},\"clearing_progress\":",
+            rwy.occupied, rwy.storm_blocked
+        );
+        write_f2(out, rwy.clearing_progress);
+        out.push('}');
+    }
+    out.push(']');
+
+    // live 3D aircraft
+    out.push_str(",\"aircraft\":[");
+    for (i, ac) in gs.aircraft.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{{\"id\":{},\"callsign\":", ac.id);
+        write_escaped_str(out, &ac.callsign);
+        let _ = write!(out, ",\"kind\":{},\"x\":", ac.kind as u8);
+        write_f2(out, ac.x);
+        out.push_str(",\"y\":");
+        write_f2(out, ac.y);
+        out.push_str(",\"z\":");
+        write_f2(out, ac.z);
+        out.push_str(",\"yaw\":");
+        write_f2(out, ac.yaw);
+        out.push_str(",\"pitch\":");
+        write_f2(out, ac.pitch);
+        out.push_str(",\"roll\":");
+        write_f2(out, ac.roll);
+        let _ = write!(
+            out,
+            ",\"runway\":{},\"smoking\":{},\"order_id\":{}}}",
+            ac.runway, ac.smoking, ac.order_id
+        );
+    }
+    out.push(']');
+
+    // live TCAS mid-air conflict
+    let _ = write!(out, ",\"tcas\":{{\"active\":{},\"time_left\":", gs.tcas.active);
+    write_f2(out, gs.tcas.time_left);
+    out.push_str(",\"max_time\":");
+    write_f2(out, gs.tcas.max_time);
+    out.push_str(",\"progress\":");
+    write_f2(out, gs.tcas.progress);
+    out.push_str(",\"x1\":");
+    write_f2(out, gs.tcas.x1);
+    out.push_str(",\"y1\":");
+    write_f2(out, gs.tcas.y1);
+    out.push_str(",\"z1\":");
+    write_f2(out, gs.tcas.z1);
+    out.push_str(",\"x2\":");
+    write_f2(out, gs.tcas.x2);
+    out.push_str(",\"y2\":");
+    write_f2(out, gs.tcas.y2);
+    out.push_str(",\"z2\":");
+    write_f2(out, gs.tcas.z2);
+    out.push_str(",\"resolved_timer\":");
+    write_f2(out, gs.tcas.resolved_timer);
+    out.push('}');
+
+    // live storm cell
+    let _ = write!(
+        out,
+        ",\"storm\":{{\"active\":{},\"runway\":{},\"x\":",
+        gs.storm.active, gs.storm.runway
+    );
+    write_f2(out, gs.storm.x);
+    out.push_str(",\"z\":");
+    write_f2(out, gs.storm.z);
+    out.push_str(",\"intensity\":");
+    write_f2(out, gs.storm.intensity);
     out.push('}');
 
     // players
@@ -205,7 +297,7 @@ pub fn serialize_state(gs: &GameState, out: &mut String) {
         write_f2(out, st.overcook);
         out.push_str(",\"fire\":");
         write_f2(out, st.fire);
-        let _ = write!(out, ",\"stack\":{}}}", st.stack);
+        out.push('}');
     }
     out.push(']');
 
@@ -247,39 +339,19 @@ pub fn serialize_state(gs: &GameState, out: &mut String) {
     }
     out.push(']');
 
-    // departure tickets
+    // flight strip tickets
     out.push_str(",\"tickets\":[");
     for (i, tk) in gs.tickets.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(
-            out,
-            "{{\"id\":{},\"recipe\":{},\"time_left\":",
-            tk.id, tk.recipe
-        );
+        let _ = write!(out, "{{\"id\":{},\"callsign\":", tk.id);
+        write_escaped_str(out, &tk.callsign);
+        let _ = write!(out, ",\"recipe\":{},\"time_left\":", tk.recipe);
         write_f2(out, tk.time_left);
         out.push_str(",\"max_time\":");
         write_f2(out, tk.max_time);
         let _ = write!(out, ",\"expired_once\":{}}}", tk.expired_once);
-    }
-    out.push(']');
-
-    // runway takeoff planes
-    out.push_str(",\"planes\":[");
-    for (i, pl) in gs.planes.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{{\"id\":{},\"recipe\":{},\"x\":", pl.id, pl.recipe);
-        write_f2(out, pl.x);
-        out.push_str(",\"z\":");
-        write_f2(out, pl.z);
-        out.push_str(",\"pitch\":");
-        write_f2(out, pl.pitch);
-        out.push_str(",\"progress\":");
-        write_f2(out, pl.progress);
-        out.push('}');
     }
     out.push(']');
 

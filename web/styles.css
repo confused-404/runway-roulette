@@ -84,54 +84,63 @@ html, body {
   pointer-events: none;
 }
 
-/* Top-Left: Departure Ticket Rail */
+/* Top-Left: Flight Strip Rail */
 .ticket-rail {
   position: absolute;
   top: 12px;
   left: 14px;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  max-width: calc(100vw - 260px);
+  gap: 8px;
+  max-width: calc(100vw - 270px);
 }
 
 .ticket-card {
   position: relative;
-  width: 138px;
-  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  min-width: 148px;
+  max-width: 196px;
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
   color: #0f172a;
   border-radius: 10px;
-  border: 3px solid #f59e0b;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  border: 3px solid #64748b;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s;
   animation: ticket-enter 0.26s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
 
+.ticket-card.task-takeoff { border-color: #2563eb; }
+.ticket-card.task-landing { border-color: #059669; }
+.ticket-card.task-divert  { border-color: #d97706; }
+.ticket-card.task-mayday  {
+  border-color: #dc2626;
+  background: linear-gradient(180deg, #fef2f2 0%, #fee2e2 100%);
+  box-shadow: 0 0 16px rgba(220, 38, 38, 0.65), 0 8px 20px rgba(0, 0, 0, 0.48);
+}
+
 .ticket-card.fifo-head {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 10px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.85), 0 10px 24px rgba(0, 0, 0, 0.55);
   transform: translateY(2px);
 }
 
 .ticket-card.fifo-head::after {
   content: "NEXT";
   position: absolute;
-  top: 2px;
-  right: 5px;
-  font-size: 9px;
+  top: 0;
+  right: 4px;
+  font-size: 8px;
   font-weight: 900;
   letter-spacing: 0.06em;
-  color: #0369a1;
-  background: #e0f2fe;
+  color: #e0f2fe;
+  background: #0284c7;
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: 0 0 4px 4px;
 }
 
 .ticket-card.expired-once {
   border-color: #991b1b;
   background: linear-gradient(180deg, #fee2e2 0%, #fecaca 100%);
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.6), 0 8px 20px rgba(127, 29, 29, 0.55);
+  box-shadow: 0 0 0 2.5px rgba(220, 38, 38, 0.75), 0 8px 20px rgba(127, 29, 29, 0.6);
 }
 
 .ticket-card.critical {
@@ -158,45 +167,77 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 7px 3px;
-  border-bottom: 1px dashed rgba(15, 23, 42, 0.2);
+  gap: 6px;
+  padding: 5px 7px 4px;
+  border-bottom: 1px dashed rgba(15, 23, 42, 0.22);
 }
 
-.ticket-name {
-  font-size: 12px;
+.ticket-callsign {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
   font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #0f172a;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.ticket-components {
+.task-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+  text-transform: uppercase;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.task-badge.takeoff { background: #2563eb; }
+.task-badge.landing { background: #059669; }
+.task-badge.divert  { background: #d97706; }
+.task-badge.mayday  {
+  background: #dc2626;
+  animation: mayday-pulse 0.55s infinite alternate;
+}
+
+@keyframes mayday-pulse {
+  from { background: #dc2626; box-shadow: 0 0 4px rgba(220, 38, 38, 0.6); }
+  to   { background: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 1); }
+}
+
+.ticket-steps {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 7px 7px;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: center;
+  gap: 3px;
+  padding: 6px 6px 7px;
 }
 
-.comp-chip {
+.step-arrow {
+  font-size: 10px;
+  font-weight: 900;
+  color: #475569;
+}
+
+.step-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   padding: 2px 5px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 800;
-  color: #fff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
 }
 
-.comp-chip.plan { background: #2563eb; }
-.comp-chip.fuel { background: #d97706; }
-.comp-chip.cargo { background: #7c3aed; }
-.comp-chip.deice { background: #0891b2; }
-.comp-chip.vip { background: #db2777; }
+.step-chip.step-clear  { background: #2563eb; }
+.step-chip.step-radar  { background: #0891b2; }
+.step-chip.step-divert { background: #d97706; }
+.step-chip.step-radio  { background: #059669; }
 
 @keyframes ticket-enter {
   from { opacity: 0; transform: translateX(22px) scale(0.92); }
@@ -207,6 +248,131 @@ html, body {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-2.5px) rotate(-0.8deg); }
   75% { transform: translateX(2.5px) rotate(0.8deg); }
+}
+
+/* Top-Center: Live TCAS & Tower Radio Alert Banners */
+.hud-top-center {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 14;
+  pointer-events: none;
+}
+
+.tcas-banner {
+  min-width: 440px;
+  max-width: 90vw;
+  padding: 9px 16px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.96), rgba(127, 29, 29, 0.96));
+  border: 2.5px solid #fde047;
+  box-shadow: 0 0 26px rgba(239, 68, 68, 0.85), 0 10px 24px rgba(0, 0, 0, 0.55);
+  animation: tcas-flash 0.5s infinite alternate;
+}
+
+.tcas-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tcas-title {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.tcas-countdown {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fef08a;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.tcas-bars {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tcas-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  overflow: hidden;
+  border: 1px solid rgba(254, 240, 138, 0.35);
+}
+
+.tcas-bar-fill.time-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #fde047);
+  transition: width 0.08s linear;
+}
+
+.tcas-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tcas-prog-label {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #86efac;
+  white-space: nowrap;
+}
+
+.tcas-bar-fill.prog-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #86efac);
+  transition: width 0.06s linear;
+}
+
+@keyframes tcas-flash {
+  from { box-shadow: 0 0 16px rgba(239, 68, 68, 0.7), 0 10px 24px rgba(0, 0, 0, 0.5); border-color: #fde047; }
+  to   { box-shadow: 0 0 34px rgba(239, 68, 68, 1), 0 10px 24px rgba(0, 0, 0, 0.55); border-color: #ffffff; }
+}
+
+.radio-alert-banner {
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.96);
+  color: #fefce8;
+  border: 2px solid #fde047;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  animation: alert-pop 0.18s ease-out;
+}
+
+.radio-alert-banner.alert-storm {
+  background: rgba(107, 33, 168, 0.95);
+  border-color: #d8b4fe;
+}
+
+.radio-alert-banner.alert-wrong {
+  background: rgba(185, 28, 28, 0.95);
+  border-color: #fca5a5;
+}
+
+@keyframes alert-pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* Top-Right Utility Controls */
@@ -937,9 +1103,36 @@ kbd {
   border-radius: 10px;
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.32);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.4;
   color: #fef3c7;
+}
+
+.atc-quick-guide .guide-title {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--amber-bright);
+  margin-bottom: 5px;
+}
+
+.atc-quick-guide .guide-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+
+.atc-quick-guide .tag-takeoff { color: #60a5fa; }
+.atc-quick-guide .tag-landing { color: #34d399; }
+.atc-quick-guide .tag-divert  { color: #fbbf24; }
+.atc-quick-guide .tag-mayday  { color: #f87171; }
+
+.atc-quick-guide .guide-note {
+  padding-top: 5px;
+  border-top: 1px dashed rgba(251, 191, 36, 0.28);
+  font-size: 11px;
+  color: #e2e8f0;
 }
 
 /* 7-Level Campaign Selector */
@@ -1249,7 +1442,8 @@ kbd {
 }
 
 .stat-row .val-green { color: #4ade80; }
-.stat-row .val-red { color: #f87171; }
+.stat-row .val-cyan  { color: #38bdf8; }
+.stat-row .val-red   { color: #f87171; }
 .stat-row .val-amber { color: #fbbf24; }
 
 .stat-row.total-row {

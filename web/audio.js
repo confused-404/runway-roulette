@@ -1,6 +1,6 @@
 // ============================================================================
-// RUNWAY RUSH — Procedural Web Audio Synthesizer & Adaptive Music Engine
-// Zero external audio files. All SFX and music generated via Web Audio API.
+// RUNWAY RUSH — Authentic ATC Procedural Web Audio Synthesizer & Music Engine
+// Zero external audio files. Handles all EventKinds 0..25 via Web Audio API.
 // ============================================================================
 
 const STORAGE_MUTE_KEY = 'runway_rush_muted_v1';
@@ -39,7 +39,7 @@ export class SoundEngine {
       this.musicGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      this.noiseBuffer = this._createNoiseBuffer(1.5);
+      this.noiseBuffer = this._createNoiseBuffer(1.8);
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -76,7 +76,7 @@ export class SoundEngine {
   }
 
   // --------------------------------------------------------------------------
-  // Adaptive Procedural Background Music (Airport Lounge Jazz-Funk -> Frantic)
+  // Adaptive Procedural Background Music (128 BPM Aviation Groove -> 154 BPM)
   // --------------------------------------------------------------------------
 
   startMusic() {
@@ -103,7 +103,7 @@ export class SoundEngine {
   _scheduleMusic() {
     if (!this.ctx || !this.musicPlaying) return;
     const lookahead = 0.12;
-    const bpm = this.urgentMode ? 158 : 128;
+    const bpm = this.urgentMode ? 154 : 128;
     const stepDur = (60 / bpm) / 4; // 16th note
 
     while (this._nextNoteTime < this.ctx.currentTime + lookahead) {
@@ -116,7 +116,6 @@ export class SoundEngine {
   _playMusicStep(step, t, dur) {
     if (this.muted) return;
 
-    // Kick drum: 4-on-the-floor in urgent mode, syncopated funk in normal
     const kickSteps = this.urgentMode
       ? [0, 4, 8, 12, 16, 20, 24, 28]
       : [0, 6, 8, 16, 22, 26];
@@ -124,19 +123,16 @@ export class SoundEngine {
       this._musicKick(t, this.urgentMode ? 0.42 : 0.3);
     }
 
-    // Snare / Rimshot
     const snareSteps = this.urgentMode ? [4, 12, 20, 28, 30] : [4, 12, 20, 28];
     if (snareSteps.includes(step)) {
       this._musicSnare(t, this.urgentMode ? 0.24 : 0.16);
     }
 
-    // Hi-hat groove (16ths in urgent mode, swung 8ths in normal)
     if (this.urgentMode || step % 2 === 0) {
       const accent = step % 4 === 2 ? 0.11 : 0.06;
       this._musicHat(t, accent);
     }
 
-    // Walking Jazz-Funk Bassline (C9 -> F9 -> Dm7 -> G7)
     const bassPattern = this.urgentMode
       ? [130.8, 0, 155.6, 130.8, 174.6, 0, 196.0, 174.6, 146.8, 0, 174.6, 146.8, 196.0, 220.0, 246.9, 196.0]
       : [130.8, 0, 0, 164.8, 196.0, 0, 220.0, 0, 174.6, 0, 0, 220.0, 196.0, 0, 146.8, 196.0];
@@ -145,13 +141,12 @@ export class SoundEngine {
       this._musicTone(bassFreq, t, dur * 1.4, 'triangle', this.urgentMode ? 0.26 : 0.22);
     }
 
-    // Warm Electric-Piano / Lounge Brass Stabs
     const chordMap = {
-      0: [261.6, 329.6, 392.0, 466.2],  // C7
+      0: [261.6, 329.6, 392.0, 466.2],
       6: [261.6, 329.6, 392.0, 466.2],
-      10: [349.2, 440.0, 523.3, 622.3], // F7
-      16: [293.7, 349.2, 440.0, 523.3], // Dm7
-      24: [392.0, 493.9, 587.3, 698.5], // G7
+      10: [349.2, 440.0, 523.3, 622.3],
+      16: [293.7, 349.2, 440.0, 523.3],
+      24: [392.0, 493.9, 587.3, 698.5],
       28: [392.0, 493.9, 587.3, 698.5],
     };
     const chord = chordMap[step];
@@ -227,7 +222,7 @@ export class SoundEngine {
   }
 
   // --------------------------------------------------------------------------
-  // Diegetic Event SFX (Matches EventKind 0..19 in docs/WASM_CONTRACT.md)
+  // Diegetic ATC Event SFX (Matches EventKind 0..25 in docs/WASM_CONTRACT.md)
   // --------------------------------------------------------------------------
 
   handleEvents(events, state) {
@@ -249,8 +244,8 @@ export class SoundEngine {
         case 8: this.playWarnBeep(ev.v || 1); break;
         case 9: this.playIgnite(); break;
         case 10: this.playExtinguish(); break;
-        case 11: this.playDispatchOk(comboMult); break;
-        case 12: this.playDispatchBad(); break;
+        case 11: this.playClearanceOk(comboMult); break;
+        case 12: this.playClearanceBad(); break;
         case 13: this.playTicketExpire(); break;
         case 14: this.playPlatformWarn(); break;
         case 15: this.playWindWarn(); break;
@@ -258,6 +253,12 @@ export class SoundEngine {
         case 17: this.playFallVoid(); break;
         case 18: this.playCountdownTick(ev.v || 5); break;
         case 19: this.playRoundEnd(); break;
+        case 20: this.playRunwayBlocked(); break;
+        case 21: this.playGroundCleared(); break;
+        case 22: this.playTcasWarn(); break;
+        case 23: this.playTcasResolved(); break;
+        case 24: this.playTcasFail(); break;
+        case 25: this.playStormStart(); break;
       }
     }
   }
@@ -302,108 +303,115 @@ export class SoundEngine {
     src.stop(t + dur + 0.02);
   }
 
-  // 0: Pickup pop
+  // 0: Crisp paper strip snap
   playPickup() {
-    this._osc('sine', 340, 680, 0.085, 0.28);
+    this._osc('sine', 380, 740, 0.075, 0.24);
+    this._noise(0.035, 'highpass', 2600, 4200, 0.14);
   }
 
-  // 1: Drop thud
+  // 1: Soft console drop thud
   playDrop() {
-    this._osc('triangle', 190, 82, 0.09, 0.3);
+    this._osc('triangle', 190, 82, 0.085, 0.28);
   }
 
-  // 2: Throw swoosh
+  // 2: Strip throw whoosh
   playThrow() {
-    this._noise(0.14, 'bandpass', 600, 2200, 0.22);
+    this._noise(0.14, 'bandpass', 650, 2300, 0.22);
     this._osc('sine', 280, 560, 0.11, 0.14);
   }
 
-  // 3: Catch snap
+  // 3: Snappy catch
   playCatch() {
-    this._osc('triangle', 480, 820, 0.065, 0.25);
+    this._osc('triangle', 480, 840, 0.065, 0.25);
     this._noise(0.04, 'highpass', 2400, 1200, 0.18);
   }
 
-  // 4: Dash whoosh
+  // 4: Dash air-burst
   playDash() {
     this._noise(0.14, 'bandpass', 1400, 380, 0.3);
     this._osc('sine', 240, 110, 0.12, 0.18);
   }
 
-  // 5: DashBump bonk
+  // 5: DashBump comic boing
   playDashBump() {
     this._osc('square', 220, 110, 0.08, 0.2);
     this._osc('sine', 160, 340, 0.12, 0.24, 0.03);
   }
 
-  // 6: WorkTick (stamp / verification / wash click)
+  // 6: WorkTick (clearance stamp / keyboard click)
   playWorkTick() {
-    this._osc('triangle', 920, 420, 0.038, 0.18);
-    this._noise(0.028, 'bandpass', 2800, 1800, 0.12);
+    this._osc('triangle', 960, 440, 0.036, 0.18);
+    this._noise(0.025, 'bandpass', 3000, 1800, 0.11);
   }
 
-  // 7: ItemReady (pleasant 2-tone airport chime)
+  // 7: ItemReady (ATC radar ping / ready chime)
   playItemReady() {
-    this._osc('sine', 659.25, 659.25, 0.18, 0.26, 0);     // E5
-    this._osc('sine', 880.0, 880.0, 0.28, 0.28, 0.11);    // A5
+    this._osc('sine', 659.25, 659.25, 0.16, 0.24, 0);
+    this._osc('sine', 987.77, 987.77, 0.26, 0.26, 0.09);
   }
 
-  // 8: WarnBeep (3-stage escalating burn alarm)
+  // 8: WarnBeep (3-stage escalating overheat alarm)
   playWarnBeep(stage = 1) {
     const now = this.ctx ? this.ctx.currentTime : 0;
     if (now - this._lastWarnTime < 0.09) return;
     this._lastWarnTime = now;
-    const freq = stage >= 3 ? 1320 : stage === 2 ? 1080 : 880;
+    const freq = stage >= 3 ? 1360 : stage === 2 ? 1100 : 880;
     this._osc('square', freq, freq * 0.96, 0.085, 0.18);
   }
 
-  // 9: Ignite (fire roar + crackle)
+  // 9: Ignite (electrical arc + fire roar)
   playIgnite() {
-    this._noise(0.45, 'lowpass', 1400, 260, 0.44);
-    this._osc('sawtooth', 140, 52, 0.35, 0.25);
+    this._noise(0.45, 'lowpass', 1500, 260, 0.44);
+    this._osc('sawtooth', 160, 52, 0.35, 0.25);
   }
 
-  // 10: Extinguish (pressurized foam hiss)
+  // 10: Extinguish (halon foam hiss)
   playExtinguish() {
-    this._noise(0.12, 'highpass', 2600, 3800, 0.18);
+    this._noise(0.12, 'highpass', 2600, 3900, 0.18);
   }
 
-  // 11: DispatchOk (jet whoosh + combo-scaled ascending triad fanfare)
-  playDispatchOk(comboMult = 1) {
+  // 11: ClearanceOk (radio squelch + roger beep + jet takeoff swoosh + combo triad)
+  playClearanceOk(comboMult = 1) {
     const pitchScale = Math.pow(1.06, Math.min(4, Math.max(1, comboMult)) - 1);
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+    // VHF radio squelch burst
+    this._noise(0.06, 'bandpass', 1900, 2600, 0.2, 0);
+    // Crisp roger beep
+    this._osc('sine', 1240 * pitchScale, 1240 * pitchScale, 0.075, 0.22, 0.045);
+    // Ascending clearance triad
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, idx) => {
-      this._osc('triangle', f * pitchScale, f * pitchScale, 0.22, 0.24, idx * 0.065);
+      this._osc('triangle', f * pitchScale, f * pitchScale, 0.2, 0.22, 0.09 + idx * 0.055);
     });
-    // Jet takeoff whoosh
-    this._noise(0.5, 'bandpass', 420, 2400, 0.26, 0.04);
+    // Jet takeoff swoosh
+    this._noise(0.55, 'bandpass', 380, 2600, 0.26, 0.08);
   }
 
-  // 12: DispatchBad (harsh double buzzer)
-  playDispatchBad() {
-    this._osc('sawtooth', 165, 145, 0.16, 0.26, 0);
-    this._osc('sawtooth', 135, 115, 0.22, 0.26, 0.14);
+  // 12: ClearanceBad (harsh radio static buzz)
+  playClearanceBad() {
+    this._noise(0.14, 'bandpass', 1400, 900, 0.24, 0);
+    this._osc('sawtooth', 165, 140, 0.16, 0.26, 0);
+    this._osc('sawtooth', 130, 110, 0.22, 0.26, 0.14);
   }
 
-  // 13: TicketExpire (sad descending horn)
+  // 13: TicketExpire (descending horn)
   playTicketExpire() {
     this._osc('sawtooth', 311.1, 277.2, 0.18, 0.22, 0);
     this._osc('sawtooth', 261.6, 196.0, 0.32, 0.24, 0.16);
   }
 
-  // 14: PlatformWarn (amber airbridge klaxon)
+  // 14: PlatformWarn (catwalk klaxon)
   playPlatformWarn() {
     this._osc('square', 520, 520, 0.12, 0.18, 0);
     this._osc('square', 440, 440, 0.12, 0.18, 0.16);
   }
 
-  // 15: WindWarn (jet-blast crosswind howl)
+  // 15: WindWarn (crosswind howl)
   playWindWarn() {
     this._noise(0.6, 'bandpass', 320, 1250, 0.32, 0);
     this._osc('sine', 280, 490, 0.45, 0.12, 0.05);
   }
 
-  // 16: PortalWarp (pneumatic tube thump + sci-fi sweep)
+  // 16: PortalWarp (pneumatic lift thump + sweep)
   playPortalWarp() {
     this._osc('sine', 180, 960, 0.16, 0.26, 0);
     this._osc('triangle', 960, 320, 0.12, 0.16, 0.08);
@@ -421,11 +429,61 @@ export class SoundEngine {
     this._osc('sine', freq, freq * 0.9, 0.09, 0.28, 0);
   }
 
-  // 19: RoundEnd (airport tower horn + cadence)
+  // 19: RoundEnd (final tower horn + cadence)
   playRoundEnd() {
     this._osc('sawtooth', 261.6, 261.6, 0.5, 0.22, 0);
     this._osc('sawtooth', 392.0, 392.0, 0.5, 0.22, 0);
     this._osc('triangle', 523.25, 523.25, 0.65, 0.26, 0.12);
+  }
+
+  // 20: RunwayBlocked (urgent double-honk alert)
+  playRunwayBlocked() {
+    this._osc('sawtooth', 440, 420, 0.12, 0.24, 0);
+    this._osc('square', 330, 320, 0.12, 0.18, 0);
+    this._osc('sawtooth', 440, 410, 0.15, 0.24, 0.16);
+    this._osc('square', 330, 315, 0.15, 0.18, 0.16);
+  }
+
+  // 21: GroundCleared (crisp taxi-clear bell)
+  playGroundCleared() {
+    this._osc('sine', 880.0, 880.0, 0.18, 0.24, 0);
+    this._osc('sine', 1318.5, 1318.5, 0.28, 0.24, 0.08);
+    this._osc('triangle', 1760.0, 1760.0, 0.22, 0.14, 0.14);
+  }
+
+  // 22: TcasWarn (urgent "WHOOP-WHOOP" two-tone rising cockpit klaxon)
+  playTcasWarn() {
+    // First WHOOP
+    this._osc('sawtooth', 460, 1180, 0.18, 0.28, 0);
+    this._osc('square', 460, 1180, 0.18, 0.14, 0);
+    // Second WHOOP
+    this._osc('sawtooth', 460, 1260, 0.2, 0.3, 0.22);
+    this._osc('square', 460, 1260, 0.2, 0.15, 0.22);
+    // Cockpit alert chime tail
+    this._osc('triangle', 980, 740, 0.16, 0.2, 0.46);
+  }
+
+  // 23: TcasResolved (triumphant harmonic separation chime)
+  playTcasResolved() {
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    chord.forEach((f, i) => {
+      this._osc('triangle', f, f, 0.36, 0.24, i * 0.055);
+      this._osc('sine', f * 2, f * 2, 0.28, 0.1, i * 0.055 + 0.02);
+    });
+  }
+
+  // 24: TcasFail (harsh collision buzzer + low boom)
+  playTcasFail() {
+    this._osc('sawtooth', 145, 72, 0.55, 0.36, 0);
+    this._osc('square', 210, 95, 0.48, 0.26, 0.04);
+    this._noise(0.55, 'lowpass', 900, 180, 0.42, 0);
+  }
+
+  // 25: StormStart (low rolling thunder rumble)
+  playStormStart() {
+    this._noise(1.1, 'lowpass', 380, 90, 0.45, 0);
+    this._osc('sine', 95, 38, 0.75, 0.32, 0.04);
+    this._noise(0.65, 'lowpass', 620, 140, 0.28, 0.35);
   }
 
   // Star Tally Fanfare on Results screen (starIndex = 1..4)

@@ -1,73 +1,78 @@
-// RUNWAY RUSH — Flight Recipes, Component Bitmasks & Scoring Formula
-// Strictly matches docs/DESIGN_SPEC.md Section 1.2 & 4 and docs/WASM_CONTRACT.md Section 3.5
+// RUNWAY RUSH — Real ATC Flight Tasks & Overcooked Scoring Formula
+// Strictly matches docs/DESIGN_SPEC.md Section 2 & 5 and docs/WASM_CONTRACT.md Section 3.5
 
-use crate::types::{COMP_CARGO, COMP_DEICE, COMP_FUEL, COMP_PLAN, COMP_VIP};
+use crate::types::ItemKind;
 
 #[allow(dead_code)]
 #[derive(Copy, Clone, Debug)]
 pub struct Recipe {
     pub id: u8,
     pub name: &'static str,
-    pub base_bonus: u32, // b
-    pub num_components: u32, // n
-    pub mask: u8,
+    pub base_bonus: u32,     // b
+    pub num_stages: u32,     // n
+    pub required_strip: ItemKind,
     pub patience: f32,
+    pub needs_free_runway: bool,
+    pub occupies_runway: bool,
 }
 
-pub const RECIPES: [Recipe; 6] = [
+pub const RECIPES: [Recipe; 4] = [
     Recipe {
         id: 0,
-        name: "Commuter",
+        name: "TAKEOFF",
         base_bonus: 0,
-        num_components: 1,
-        mask: COMP_PLAN, // 1
-        patience: 60.0,
+        num_stages: 1,
+        required_strip: ItemKind::StripCleared,
+        patience: 55.0,
+        needs_free_runway: true,
+        occupies_runway: false,
     },
     Recipe {
         id: 1,
-        name: "Hopper",
+        name: "LANDING",
         base_bonus: 20,
-        num_components: 2,
-        mask: COMP_PLAN | COMP_FUEL, // 3
-        patience: 70.0,
+        num_stages: 2,
+        required_strip: ItemKind::StripRadar,
+        patience: 65.0,
+        needs_free_runway: true,
+        occupies_runway: true,
     },
     Recipe {
         id: 2,
-        name: "Cargo",
+        name: "DIVERT",
         base_bonus: 20,
-        num_components: 3,
-        mask: COMP_PLAN | COMP_FUEL | COMP_CARGO, // 7
-        patience: 80.0,
+        num_stages: 2,
+        required_strip: ItemKind::StripDiverted,
+        patience: 65.0,
+        needs_free_runway: false,
+        occupies_runway: false,
     },
     Recipe {
         id: 3,
-        name: "VIP",
-        base_bonus: 20,
-        num_components: 3,
-        mask: COMP_PLAN | COMP_CARGO | COMP_VIP, // 21
+        name: "MAYDAY",
+        base_bonus: 40,
+        num_stages: 3,
+        required_strip: ItemKind::StripMayday,
         patience: 75.0,
-    },
-    Recipe {
-        id: 4,
-        name: "DeIce",
-        base_bonus: 40,
-        num_components: 3,
-        mask: COMP_PLAN | COMP_FUEL | COMP_DEICE, // 11
-        patience: 85.0,
-    },
-    Recipe {
-        id: 5,
-        name: "Transatlantic",
-        base_bonus: 40,
-        num_components: 4,
-        mask: COMP_PLAN | COMP_FUEL | COMP_CARGO | COMP_DEICE, // 15
-        patience: 95.0,
+        needs_free_runway: true,
+        occupies_runway: true,
     },
 ];
 
 #[inline]
 pub fn get_recipe(id: u8) -> &'static Recipe {
     &RECIPES[(id as usize).min(RECIPES.len() - 1)]
+}
+
+#[inline]
+pub fn recipe_for_strip(kind: ItemKind) -> Option<u8> {
+    match kind {
+        ItemKind::StripCleared => Some(0),
+        ItemKind::StripRadar => Some(1),
+        ItemKind::StripDiverted => Some(2),
+        ItemKind::StripMayday => Some(3),
+        _ => None,
+    }
 }
 
 /// Visual & scoring combo multiplier m:
@@ -102,12 +107,17 @@ pub fn speed_tip(time_left: f32, max_time: f32) -> u32 {
 /// Total = b + (20 * n) + (m * t)
 /// Returns (total_score, tip_amount)
 #[inline]
-pub fn compute_dispatch_score(recipe_id: u8, combo_streak: u32, time_left: f32, max_time: f32) -> (u32, u32) {
+pub fn compute_clearance_score(
+    recipe_id: u8,
+    combo_streak: u32,
+    time_left: f32,
+    max_time: f32,
+) -> (u32, u32) {
     let r = get_recipe(recipe_id);
     let m = combo_multiplier(combo_streak);
     let t = speed_tip(time_left, max_time);
     let tip_total = m * t;
-    let total = r.base_bonus + (20 * r.num_components) + tip_total;
+    let total = r.base_bonus + (20 * r.num_stages) + tip_total;
     (total, tip_total)
 }
 

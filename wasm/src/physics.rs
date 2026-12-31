@@ -1,5 +1,6 @@
 // RUNWAY RUSH — 2D Physics, Collisions, Dash, Throwing, Platforms, Wind & Portals
 
+use crate::simulation::try_broadcast_strip;
 use crate::types::*;
 
 pub const PLAYER_RADIUS: f32 = 0.34;
@@ -86,7 +87,6 @@ pub fn update_platforms(gs: &mut GameState, dt: f32) {
             p.state = 2;
             p.warn_t = 0.0;
             let frac = ((local_t - warn_end) / p.def.move_secs.max(0.01)).clamp(0.0, 1.0);
-            // Smoothstep easing for crisp airbridge slide
             let s = frac * frac * (3.0 - 2.0 * frac);
             if !in_second_half {
                 p.x = p.def.x0 + (p.def.x1 - p.def.x0) * s;
@@ -201,29 +201,18 @@ pub fn is_supported(gs: &GameState, x: f32, y: f32) -> bool {
     false
 }
 
-pub fn return_tray_to_chute(gs: &mut GameState) {
-    for st in gs.stations.iter_mut() {
-        let tk = gs.level.tiles[st.y * gs.level.width + st.x];
-        if tk == TileKind::TrayReturn {
-            st.stack = (st.stack + 1).min(8);
-            return;
-        }
-    }
-}
-
 pub fn return_extinguisher_home(gs: &mut GameState) {
     if let Some((hx, hy)) = gs.extinguisher_home {
         let idx = hy * gs.level.width + hx;
         if gs.stations[idx].item.is_none() {
-            gs.stations[idx].item = Some(Item::simple(ItemKind::FireExtinguisher));
+            gs.stations[idx].item = Some(Item::simple(ItemKind::Extinguisher));
             return;
         }
     }
-    // Fallback: spawn on first empty Counter
     for st in gs.stations.iter_mut() {
         let tk = gs.level.tiles[st.y * gs.level.width + st.x];
-        if tk == TileKind::Counter && st.item.is_none() {
-            st.item = Some(Item::simple(ItemKind::FireExtinguisher));
+        if tk == TileKind::Desk && st.item.is_none() {
+            st.item = Some(Item::simple(ItemKind::Extinguisher));
             return;
         }
     }
@@ -258,7 +247,6 @@ pub fn resolve_solid_tiles(gs: &GameState, x: &mut f32, y: &mut f32, r: f32) {
                     *x += (dx / dist) * push;
                     *y += (dy / dist) * push;
                 } else {
-                    // Center inside tile; push out toward nearest edge
                     let cx = gx as f32 + 0.5;
                     let cy = gy as f32 + 0.5;
                     let ox = *x - cx;
@@ -290,7 +278,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
     let mut dash_events: Vec<(f32, f32, i32)> = Vec::new();
     let mut fall_events: Vec<(f32, f32, i32)> = Vec::new();
     let mut portal_events: Vec<(f32, f32, i32)> = Vec::new();
-    let mut return_trays = 0u32;
     let mut return_ext = false;
 
     for i in 0..n {
@@ -313,7 +300,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             p.dash_drop_window = (p.dash_drop_window - dt).max(0.0);
         }
 
-        // Handle respawn countdown
         if p.respawn_t > 0.0 {
             p.respawn_t = (p.respawn_t - dt).max(0.0);
             p.vx = 0.0;
@@ -335,7 +321,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             p.emote_t = 2.0;
         }
 
-        // Clamp input vector
         let mut mx = mx_raw;
         let mut my = my_raw;
         let mag = (mx * mx + my * my).sqrt();
@@ -344,7 +329,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             my /= mag;
         }
 
-        // If actively working at a station, movement is locked unless player moves away or releases ACTION
         if p.working {
             p.vx = 0.0;
             p.vy = 0.0;
@@ -352,12 +336,11 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             continue;
         }
 
-        // Update cardinal facing from movement input
         if mag > 0.1 {
             p.dir = vec_to_dir(mx, my, p.dir);
         }
 
-        // Dash trigger: rising edge, NO input buffering (only fires if dash_cd == 0)
+        // Dash trigger: rising edge, NO input buffering
         let dash_pressed = (buttons & BTN_DASH) != 0 && (p.prev_buttons & BTN_DASH) == 0;
         if dash_pressed && p.dash_cd <= 0.0 && !p.dashing {
             p.dashing = true;
@@ -375,7 +358,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             dash_events.push((p.x, p.y, p.id as i32));
         }
 
-        // Determine floor tile under player (borrow only gs.level, disjoint from gs.players)
         let gx = p.x.floor() as i32;
         let gy = p.y.floor() as i32;
         let tile_under = if gx < 0
@@ -388,7 +370,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             gs.level.tiles[gy as usize * gs.level.width + gx as usize]
         };
 
-        // Compute velocity
         if p.kb_t > 0.0 {
             p.kb_t = (p.kb_t - dt).max(0.0);
             p.vx = p.kb_vx;
@@ -404,8 +385,8 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
         } else {
             let target_vx = mx * MOVE_SPEED;
             let target_vy = my * MOVE_SPEED;
-            if tile_under == TileKind::IceFloor {
-                // Slippery ice: 35% accel, 20% decel friction
+            if tile_under == TileKind::SlickFloor {
+                // Slick floor: 35% accel, 20% decel friction
                 let rate = if mag > 0.1 { 6.5 } else { 2.4 };
                 let alpha = (rate * dt).min(1.0);
                 p.vx += (target_vx - p.vx) * alpha;
@@ -416,7 +397,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             }
         }
 
-        // Environmental pushes: Conveyor + Jet-Blast Crosswind
         let mut env_vx = 0.0;
         let mut env_vy = 0.0;
         if tile_under == TileKind::Conveyor {
@@ -433,7 +413,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
         p.x += (p.vx + env_vx) * dt;
         p.y += (p.vy + env_vy) * dt;
 
-        // Solid tile collision
         let mut px = p.x;
         let mut py = p.y;
         resolve_solid_tiles(gs, &mut px, &mut py, PLAYER_RADIUS);
@@ -465,7 +444,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
                 gs.players[j].x += nx * overlap;
                 gs.players[j].y += ny * overlap;
 
-                // Dash knockback
                 if gs.players[i].dashing && gs.players[j].kb_t <= 0.0 {
                     gs.players[j].kb_vx = nx * KNOCKBACK_SPEED;
                     gs.players[j].kb_vy = ny * KNOCKBACK_SPEED;
@@ -490,7 +468,7 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
         }
     }
 
-    // Re-resolve solid tiles after player-player separation, check Portals & Void falls, update targets
+    // Re-resolve solid tiles, check Portals & Void falls, update targets
     for i in 0..n {
         if gs.players[i].respawn_t > 0.0 {
             continue;
@@ -501,7 +479,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
         gs.players[i].x = px;
         gs.players[i].y = py;
 
-        // Portal check
         if gs.players[i].portal_cd <= 0.0 {
             let mut dest: Option<(f32, f32)> = None;
             for pdef in gs.level.portals.iter() {
@@ -510,7 +487,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
                 let ddx = px - cx;
                 let ddy = py - cy;
                 if ddx * ddx + ddy * ddy < 0.38 * 0.38 {
-                    // Find paired portal
                     if let Some(other) = gs
                         .level
                         .portals
@@ -530,7 +506,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             }
         }
 
-        // Void fall check
         if !is_supported(gs, gs.players[i].x, gs.players[i].y) {
             let fx = gs.players[i].x;
             let fy = gs.players[i].y;
@@ -539,10 +514,8 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
             gs.players[i].working = false;
             gs.players[i].auto_working = false;
             if let Some(held) = gs.players[i].held.take() {
-                match held.kind {
-                    ItemKind::ClearanceTray | ItemKind::DirtyTray => return_trays += 1,
-                    ItemKind::FireExtinguisher => return_ext = true,
-                    _ => {}
+                if held.kind == ItemKind::Extinguisher {
+                    return_ext = true;
                 }
             }
             fall_events.push((fx, fy, i as i32));
@@ -567,9 +540,6 @@ pub fn update_players_physics(gs: &mut GameState, dt: f32, active_inputs: &[(f32
     for (x, y, v) in fall_events {
         gs.emit(EventKind::FallVoid, x, y, v);
     }
-    for _ in 0..return_trays {
-        return_tray_to_chute(gs);
-    }
     if return_ext {
         return_extinguisher_home(gs);
     }
@@ -593,7 +563,6 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
             li.vz -= GRAVITY * dt;
             li.z += li.vz * dt;
 
-            // Wall or out-of-bounds bounce
             let gx = li.x.floor() as i32;
             let gy = li.y.floor() as i32;
             if gx < 0
@@ -608,7 +577,7 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
                 li.vy = 0.0;
             }
 
-            // Portal warp for thrown items
+            // Portal warp for thrown strips
             if li.portal_cd <= 0.0 && li.z <= 1.35 {
                 let mut warped: Option<(f32, f32)> = None;
                 for pdef in gs.level.portals.iter() {
@@ -663,7 +632,7 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
                 }
             }
 
-            // Direct station drop-in when descending through counter height
+            // Direct console toss-in when descending through desk height
             if !remove && li.vz <= 0.0 && li.z <= 0.85 {
                 let sgx = li.x.floor() as i32;
                 let sgy = li.y.floor() as i32;
@@ -675,79 +644,49 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
                     let idx = sgy as usize * gs.level.width + sgx as usize;
                     let tk = gs.level.tiles[idx];
                     let burning = gs.stations[idx].fire > 0.0;
+                    let sx = sgx as f32 + 0.5;
+                    let sy = sgy as f32 + 0.5;
                     if !burning {
                         match tk {
-                            TileKind::FuelPump
-                                if li.item.kind == ItemKind::RawFuel
-                                    && gs.stations[idx].item.is_none() =>
-                            {
-                                gs.stations[idx].item = Some(li.item);
-                                gs.stations[idx].progress = 0.0;
-                                gs.stations[idx].overcook = 0.0;
-                                gs.stations[idx].state = StationState::Working;
-                                gs.emit(EventKind::Drop, sgx as f32 + 0.5, sgy as f32 + 0.5, 0);
-                                remove = true;
-                            }
-                            TileKind::DeIceBoiler
-                                if li.item.kind == ItemKind::MixedDeIce
-                                    && gs.stations[idx].item.is_none() =>
-                            {
-                                gs.stations[idx].item = Some(li.item);
-                                gs.stations[idx].progress = 0.0;
-                                gs.stations[idx].overcook = 0.0;
-                                gs.stations[idx].state = StationState::Working;
-                                gs.emit(EventKind::Drop, sgx as f32 + 0.5, sgy as f32 + 0.5, 0);
-                                remove = true;
-                            }
-                            TileKind::PrepDesk
+                            TileKind::RadarConsole | TileKind::DivertConsole
                                 if matches!(
                                     li.item.kind,
-                                    ItemKind::RawPlan | ItemKind::RawCargo | ItemKind::RawDeIce
+                                    ItemKind::StripRaw | ItemKind::StripCleared
+                                ) && gs.stations[idx].item.is_none() =>
+                            {
+                                gs.stations[idx].item = Some(li.item);
+                                gs.stations[idx].progress = 0.0;
+                                gs.stations[idx].overcook = 0.0;
+                                gs.stations[idx].warn_beep_t = 0.0;
+                                gs.stations[idx].state = StationState::Working;
+                                gs.emit(EventKind::Drop, sx, sy, li.item.kind as i32);
+                                remove = true;
+                            }
+                            TileKind::ClearanceDesk
+                                if matches!(
+                                    li.item.kind,
+                                    ItemKind::StripRaw | ItemKind::StripRadar
                                 ) && gs.stations[idx].item.is_none() =>
                             {
                                 gs.stations[idx].item = Some(li.item);
                                 gs.stations[idx].progress = 0.0;
                                 gs.stations[idx].state = StationState::Idle;
-                                gs.emit(EventKind::Drop, sgx as f32 + 0.5, sgy as f32 + 0.5, 0);
+                                gs.emit(EventKind::Drop, sx, sy, li.item.kind as i32);
                                 remove = true;
                             }
-                            TileKind::Counter => {
-                                if gs.stations[idx].item.is_none() {
-                                    gs.stations[idx].item = Some(li.item);
-                                    gs.emit(EventKind::Drop, sgx as f32 + 0.5, sgy as f32 + 0.5, 0);
+                            TileKind::TowerRadio if li.item.kind.is_broadcast_strip() => {
+                                if try_broadcast_strip(gs, li.item.kind, sx, sy) {
                                     remove = true;
-                                } else if let Some(ref mut tray) = gs.stations[idx].item {
-                                    let bit = li.item.kind.component_bit();
-                                    if tray.kind == ItemKind::ClearanceTray
-                                        && bit != 0
-                                        && (tray.mask & bit) == 0
-                                    {
-                                        tray.mask |= bit;
-                                        gs.emit(
-                                            EventKind::Drop,
-                                            sgx as f32 + 0.5,
-                                            sgy as f32 + 0.5,
-                                            0,
-                                        );
-                                        remove = true;
-                                    }
                                 }
                             }
-                            TileKind::RejectChute => {
-                                if !matches!(
-                                    li.item.kind,
-                                    ItemKind::ClearanceTray
-                                        | ItemKind::DirtyTray
-                                        | ItemKind::FireExtinguisher
-                                ) {
-                                    gs.emit(
-                                        EventKind::Drop,
-                                        sgx as f32 + 0.5,
-                                        sgy as f32 + 0.5,
-                                        0,
-                                    );
-                                    remove = true;
-                                }
+                            TileKind::Desk if gs.stations[idx].item.is_none() => {
+                                gs.stations[idx].item = Some(li.item);
+                                gs.emit(EventKind::Drop, sx, sy, li.item.kind as i32);
+                                remove = true;
+                            }
+                            TileKind::Shredder if li.item.kind.is_strip() => {
+                                gs.emit(EventKind::Drop, sx, sy, 0);
+                                remove = true;
                             }
                             _ => {}
                         }
@@ -764,15 +703,12 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
                 li.thrown = false;
                 li.can_auto_catch = false;
                 if !is_supported(gs, li.x, li.y) {
-                    match li.item.kind {
-                        ItemKind::ClearanceTray | ItemKind::DirtyTray => return_tray_to_chute(gs),
-                        ItemKind::FireExtinguisher => return_extinguisher_home(gs),
-                        _ => {}
+                    if li.item.kind == ItemKind::Extinguisher {
+                        return_extinguisher_home(gs);
                     }
                     gs.emit(EventKind::FallVoid, li.x, li.y, -1);
                     remove = true;
                 } else {
-                    // If landed on a solid tile (e.g., occupied counter), nudge to nearest walkable neighbor or keep at edge
                     let mut lx = li.x;
                     let mut ly = li.y;
                     resolve_solid_tiles(gs, &mut lx, &mut ly, 0.22);
@@ -798,10 +734,8 @@ pub fn update_loose_items(gs: &mut GameState, dt: f32) {
                 li.y = ly;
             }
             if !is_supported(gs, li.x, li.y) {
-                match li.item.kind {
-                    ItemKind::ClearanceTray | ItemKind::DirtyTray => return_tray_to_chute(gs),
-                    ItemKind::FireExtinguisher => return_extinguisher_home(gs),
-                    _ => {}
+                if li.item.kind == ItemKind::Extinguisher {
+                    return_extinguisher_home(gs);
                 }
                 gs.emit(EventKind::FallVoid, li.x, li.y, -1);
                 remove = true;

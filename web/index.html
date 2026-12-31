@@ -3,20 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RUNWAY RUSH — Co-op Airport Control Chaos</title>
+  <title>RUNWAY RUSH — Air Traffic Control Party Game</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div id="app">
-    <!-- 3D WebGL2 Diorama Canvas -->
+    <!-- 3D WebGL2 Cutaway Tower & Live Airspace Canvas -->
     <canvas id="gl-canvas"></canvas>
-    <!-- 2D World-Space Diegetic Icons, Progress Bars & Popups -->
+    <!-- 2D World-Space Airspace Callsigns, Runway Pills, Console Bars & Popups -->
     <canvas id="overlay-canvas"></canvas>
 
     <!-- IN-GAME HUD LAYER -->
     <div id="hud-layer" class="hidden" aria-live="polite">
-      <!-- Top-Left: Horizontal FIFO Departure Ticket Rail (up to 5 tickets) -->
-      <div id="ticket-rail" class="ticket-rail" aria-label="Departure Tickets"></div>
+      <!-- Top-Left: Horizontal FIFO Flight Strip Rail (up to 5 strips) -->
+      <div id="ticket-rail" class="ticket-rail" aria-label="Active Flight Strips"></div>
+
+      <!-- Top-Center: Urgent Live TCAS & Tower Radio Alert Banners -->
+      <div id="hud-top-center" class="hud-top-center">
+        <div id="tcas-banner" class="tcas-banner hidden" role="alert">
+          <div class="tcas-banner-row">
+            <span class="tcas-title">⚠ TCAS COLLISION ALERT — SPRINT TO TCAS CONSOLE!</span>
+            <span id="tcas-countdown" class="tcas-countdown">14.0s</span>
+          </div>
+          <div class="tcas-bars">
+            <div class="tcas-bar-track time-track">
+              <div id="tcas-time-fill" class="tcas-bar-fill time-fill" style="width: 100%"></div>
+            </div>
+            <div id="tcas-progress-row" class="tcas-progress-row hidden">
+              <span class="tcas-prog-label">OVERRIDE</span>
+              <div class="tcas-bar-track prog-track">
+                <div id="tcas-progress-fill" class="tcas-bar-fill prog-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="radio-alert-banner" class="radio-alert-banner hidden" role="status">
+          <span id="radio-alert-text">⚠ RUNWAY OCCUPIED — CLEAR GROUND CONTROL!</span>
+        </div>
+      </div>
 
       <!-- Top-Right: Utility Controls + Assist Badge + Room Indicator -->
       <div class="hud-top-right">
@@ -55,7 +80,7 @@
         <div id="hud-players" class="hud-players"></div>
         <div id="hud-controls-strip" class="hud-controls-strip">
           <span><kbd>WASD</kbd> Move</span>
-          <span><kbd>Space</kbd> Pick/Drop</span>
+          <span><kbd>Space</kbd> Pick/Broadcast</span>
           <span><kbd>E</kbd> Work/Throw</span>
           <span><kbd>Shift</kbd> Dash</span>
           <span><kbd>Q</kbd> Emote</span>
@@ -78,14 +103,14 @@
         <!-- Header -->
         <header class="menu-header">
           <div class="brand-block">
-            <div class="brand-kicker">AIRPORT CONTROL TOWER CO-OP • 1–5 PLAYERS</div>
+            <div class="brand-kicker">AIR TRAFFIC CONTROL PARTY GAME • 1–5 PLAYERS</div>
             <h1 class="brand-title">
               <span class="title-runway">RUNWAY</span>
               <span class="title-rush">RUSH</span>
             </h1>
           </div>
           <div class="header-actions">
-            <label class="toggle-chip assist-toggle" title="Assist Mode: +60s round time, 1.5x ticket patience, no burning or spark fires, 2s respawn">
+            <label class="toggle-chip assist-toggle" title="Assist Mode: +60s shift time, 1.5x strip patience, no console overheating or surge fires, 22s TCAS window, 2s respawn">
               <input type="checkbox" id="chk-assist" />
               <span class="toggle-slider"></span>
               <span class="toggle-text">Assist Mode</span>
@@ -94,9 +119,9 @@
           </div>
         </header>
 
-        <!-- Main Grid: Setup Left, 7-Level Campaign Right -->
+        <!-- Main Grid: Setup Left, 7-Tower Campaign Right -->
         <div class="menu-grid">
-          <!-- Left Column: Local / Online Setup & Controls -->
+          <!-- Left Column: Local / Online Setup & ATC Quick-Guide -->
           <section class="panel setup-panel">
             <div class="mode-tabs" role="tablist">
               <button id="tab-local" class="mode-tab active" role="tab" aria-selected="true">Local Co-op (1–5P)</button>
@@ -105,7 +130,7 @@
 
             <!-- LOCAL MODE -->
             <div id="panel-local" class="mode-body">
-              <div class="field-label">Crew Size</div>
+              <div class="field-label">Tower Crew Size</div>
               <div id="player-count-group" class="player-count-group">
                 <button class="count-btn active" data-count="1">1P Solo</button>
                 <button class="count-btn" data-count="2">2P</button>
@@ -139,7 +164,7 @@
                 </div>
                 <div class="binding-row p4">
                   <span class="p-badge p4-badge"><span class="shape-hex"></span>P4</span>
-                  <span class="binding-keys">Gamepad 1–5 (or Split-Gamepad): <kbd>Stick</kbd> Move · <kbd>A</kbd> Pick · <kbd>X/Y</kbd> Action · <kbd>B</kbd> Dash · <kbd>RB/LB</kbd> Emote/Switch</span>
+                  <span class="binding-keys">Gamepad 1–5 (or Split-Gamepad): <kbd>Stick</kbd> Move · <kbd>A</kbd> Pick · <kbd>X/Y</kbd> Action · <kbd>B</kbd> Dash · <kbd>LB/RB</kbd> Emote/Switch</span>
                 </div>
                 <div class="binding-row p5">
                   <span class="p-badge p5-badge"><span class="shape-star"></span>P5</span>
@@ -151,8 +176,8 @@
             <!-- ONLINE MODE -->
             <div id="panel-online" class="mode-body hidden">
               <div id="online-connect-view">
-                <div class="field-label">Callsign</div>
-                <input id="input-player-name" class="text-input" type="text" maxlength="14" placeholder="Captain" value="Controller" />
+                <div class="field-label">Controller Callsign</div>
+                <input id="input-player-name" class="text-input" type="text" maxlength="14" placeholder="TowerLead" value="Controller" />
 
                 <div class="online-actions">
                   <button id="btn-create-room" class="btn primary full">Create Online Room</button>
@@ -177,22 +202,31 @@
                 </div>
                 <div class="field-label">Connected Crew (<span id="lobby-player-count">1</span>/5)</div>
                 <div id="lobby-player-list" class="lobby-player-list"></div>
-                <div id="lobby-role-hint" class="lobby-hint">You are the Host. Pick a terminal on the right and launch!</div>
+                <div id="lobby-role-hint" class="lobby-hint">You are the Host. Pick a control tower on the right and launch!</div>
               </div>
 
               <div id="online-error" class="error-banner hidden"></div>
             </div>
 
-            <div class="pro-tips">
-              <strong>Pro Tips:</strong> Deliver the <em>leftmost</em> ticket to build up to a <strong>4x FIFO Combo</strong>. Tap <kbd>E</kbd> to throw supplies across gaps, or press <kbd>Pick</kbd> right after <kbd>Dash</kbd> to <strong>Dash-Drop</strong> trays!
+            <div class="pro-tips atc-quick-guide">
+              <div class="guide-title">ATC QUICK-GUIDE</div>
+              <div class="guide-grid">
+                <span><strong class="tag-takeoff">TAKEOFF</strong> Clearance → Radio</span>
+                <span><strong class="tag-landing">LANDING</strong> Radar → Radio + <em>Ground Clear</em></span>
+                <span><strong class="tag-divert">DIVERT</strong> Divert → Radio <em>(ignores blocked RWY)</em></span>
+                <span><strong class="tag-mayday">MAYDAY</strong> Radar → Clearance → Radio</span>
+              </div>
+              <div class="guide-note">
+                <strong>TCAS Alert:</strong> Hold <kbd>E</kbd> at the <strong>TCAS Console</strong> before planes collide (+80)! Clear the <em>leftmost</em> strip for up to <strong>4x Combo</strong>, and tap <kbd>E</kbd> to toss strips!
+              </div>
             </div>
           </section>
 
-          <!-- Right Column: 7-Level Campaign Selector -->
+          <!-- Right Column: 7-Tower Campaign Selector -->
           <section class="panel levels-panel">
             <div class="levels-header">
               <div>
-                <div class="field-label">7-Terminal Campaign</div>
+                <div class="field-label">7-Tower Campaign</div>
                 <div id="campaign-star-total" class="campaign-star-total">★ 0 / 28 Stars</div>
               </div>
               <button id="btn-launch-game" class="btn launch-btn">
@@ -216,12 +250,12 @@
     <div id="pause-overlay" class="overlay-backdrop hidden">
       <div class="modal-card pause-card">
         <div class="modal-kicker">SHIFT PAUSED</div>
-        <h2 id="pause-level-title" class="modal-title">Terminal 1</h2>
+        <h2 id="pause-level-title" class="modal-title">Tower 1</h2>
         <div class="modal-actions vertical">
           <button id="btn-resume" class="btn primary large">Resume Shift</button>
           <button id="btn-pause-retry" class="btn secondary large">Instant Retry (R)</button>
           <button id="btn-pause-mute" class="btn ghost">Toggle Audio</button>
-          <button id="btn-pause-lobby" class="btn danger-outline">Back to Level Select</button>
+          <button id="btn-pause-lobby" class="btn danger-outline">Back to Tower Select</button>
         </div>
       </div>
     </div>
@@ -231,7 +265,7 @@
       <canvas id="confetti-canvas"></canvas>
       <div class="modal-card results-card">
         <div class="modal-kicker">SHIFT COMPLETE</div>
-        <h2 id="results-level-title" class="modal-title">Terminal 1 — Open Apron</h2>
+        <h2 id="results-level-title" class="modal-title">Tower 1 — Regional Tower</h2>
 
         <!-- Animated 1-4 Stars -->
         <div id="results-stars" class="results-stars" aria-label="Stars Earned">
@@ -245,19 +279,23 @@
         <!-- Score Breakdown Table -->
         <div class="results-breakdown">
           <div class="stat-row">
-            <span>Flights Dispatched</span>
+            <span>Flights Cleared</span>
             <strong id="res-dispatched">0</strong>
           </div>
           <div class="stat-row">
-            <span>Speed Tips Earned</span>
+            <span>TCAS Saves</span>
+            <strong id="res-tcas-saved" class="val-cyan">0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Tips Earned</span>
             <strong id="res-tips" class="val-green">+0</strong>
           </div>
           <div class="stat-row">
-            <span>Expired Tickets</span>
+            <span>Missed / Expired</span>
             <strong id="res-failed" class="val-red">0</strong>
           </div>
           <div class="stat-row">
-            <span>Max FIFO Combo</span>
+            <span>Max Combo</span>
             <strong id="res-max-combo" class="val-amber">1x</strong>
           </div>
           <div class="stat-row total-row">
@@ -270,8 +308,8 @@
 
         <div class="modal-actions row">
           <button id="btn-results-retry" class="btn secondary">Retry (R)</button>
-          <button id="btn-results-next" class="btn primary">Next Level ✈</button>
-          <button id="btn-results-lobby" class="btn ghost">Level Select</button>
+          <button id="btn-results-next" class="btn primary">Next Tower ✈</button>
+          <button id="btn-results-lobby" class="btn ghost">Tower Select</button>
         </div>
       </div>
     </div>

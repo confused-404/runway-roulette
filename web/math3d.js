@@ -246,6 +246,87 @@ export function mat4FromTYScale(out, tx, ty, tz, ry, sx, sy, sz) {
 }
 
 /**
+ * Aviation Euler TRS for +X-forward aircraft:
+ * T(tx,ty,tz) * Ry(yaw) * Rz(pitch) * Rx(roll) * S(scale, scale, scale)
+ */
+export function mat4FromAircraftPose(out, tx, ty, tz, yaw, pitch, roll, scale = 1.0) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+
+  // R = Ry(yaw) * Rz(pitch) * Rx(roll)
+  // First A = Rz(pitch) * Rx(roll):
+  //   a00 = cp,  a01 = -sp*cr, a02 =  sp*sr
+  //   a10 = sp,  a11 =  cp*cr, a12 = -cp*sr
+  //   a20 = 0,   a21 =  sr,    a22 =  cr
+  // Then R = Ry(yaw) * A:
+  const r00 = cy * cp;
+  const r10 = sp;
+  const r20 = -sy * cp;
+
+  const r01 = -cy * sp * cr + sy * sr;
+  const r11 = cp * cr;
+  const r21 = sy * sp * cr + cy * sr;
+
+  const r02 = cy * sp * sr + sy * cr;
+  const r12 = -cp * sr;
+  const r22 = -sy * sp * sr + cy * cr;
+
+  out[0] = r00 * scale; out[1] = r10 * scale; out[2] = r20 * scale; out[3] = 0;
+  out[4] = r01 * scale; out[5] = r11 * scale; out[6] = r21 * scale; out[7] = 0;
+  out[8] = r02 * scale; out[9] = r12 * scale; out[10] = r22 * scale; out[11] = 0;
+  out[12] = tx;         out[13] = ty;         out[14] = tz;          out[15] = 1;
+  return out;
+}
+
+/**
+ * Builds a transform aligning a unit Y-axis cylinder/beam (y in [-0.5, 0.5], radius 1)
+ * between two arbitrary 3D world points (x1,y1,z1) and (x2,y2,z2) with given thickness.
+ */
+export function mat4FromSegment(out, x1, y1, z1, x2, y2, z2, thickness = 0.08) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dz = z2 - z1;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.0001) {
+    out.fill(0);
+    out[15] = 1;
+    return out;
+  }
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const uz = dz / len;
+
+  // Pick a non-collinear reference vector
+  let refX = 0, refY = 1, refZ = 0;
+  if (Math.abs(uy) > 0.92) {
+    refX = 0; refY = 0; refZ = 1;
+  }
+
+  // right = normalize(cross(ref, u))
+  let rx = refY * uz - refZ * uy;
+  let ry = refZ * ux - refX * uz;
+  let rz = refX * uy - refY * ux;
+  const rLen = Math.hypot(rx, ry, rz) || 1;
+  rx /= rLen; ry /= rLen; rz /= rLen;
+
+  // fwd = cross(u, right)
+  const fx = uy * rz - uz * ry;
+  const fy = uz * rx - ux * rz;
+  const fz = ux * ry - uy * rx;
+
+  out[0] = rx * thickness; out[1] = ry * thickness; out[2] = rz * thickness; out[3] = 0;
+  out[4] = ux * len;       out[5] = uy * len;       out[6] = uz * len;       out[7] = 0;
+  out[8] = fx * thickness; out[9] = fy * thickness; out[10] = fz * thickness; out[11] = 0;
+  out[12] = (x1 + x2) * 0.5;
+  out[13] = (y1 + y2) * 0.5;
+  out[14] = (z1 + z2) * 0.5;
+  out[15] = 1;
+  return out;
+}
+
+/**
  * Projects a WebGL2 3D world point (worldX, worldY, worldZ) to 2D CSS canvas pixels.
  * Returns { x, y, visible }.
  */

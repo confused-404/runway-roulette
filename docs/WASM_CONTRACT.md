@@ -2,30 +2,35 @@
 
 This document is the **single source of truth** shared by:
 - `wasm/` — Pure Rust WebAssembly simulation core (`cdylib`, **ZERO external Cargo crates**, compiled via `cargo build --target wasm32-unknown-unknown --release`)
-- `web/` — WebGL2 3D Diorama Renderer, HUD, Input Manager, and Web Audio synthesizer
+- `web/` — WebGL2 3D Cutaway Control Tower & Live Airspace Renderer, HUD, Input Manager, and Web Audio synthesizer
 - `server/` — Node.js WebSocket multiplayer room relay (host-authoritative WASM)
 
-All modules MUST strictly match the exports, coordinate frames, integer enums, and JSON schemas below.
+All modules MUST strictly match the 13 C-ABI exports, coordinate frames, integer enums, and JSON schemas below.
 
 ---
 
 ## 1. Coordinate System & Units
 
-- **Simulation Grid Space (Rust WASM):**
+- **Control Tower Grid Space (Rust WASM):**
   - `x ∈ [0, width)` increases **East** (left → right on screen).
-  - `y ∈ [0, height)` increases **South** (back/runway → front/camera on screen).
+  - `y ∈ [0, height)` increases **South** (tower glass / airfield → camera on screen).
   - Integer tile `(gx, gy)` spans `[gx, gx + 1) × [gy, gy + 1)` with center `(gx + 0.5, gy + 0.5)`.
-  - Elevation `z` (for thrown items and planes): `0.0` = floor, `0.85` = counter height, `> 0.85` = airborne.
+  - Elevation `z` (for thrown strips): `0.0` = floor, `0.85` = console/desk height, `> 0.85` = airborne.
 - **WebGL2 3D World Space (`web/`):**
-  - `worldX = sim.x`
-  - `worldY = sim.z` (upward vertical axis)
-  - `worldZ = sim.y`
-  - Background runway tarmac strip runs horizontally at `worldZ = -3.0` (`worldY = 0.0`).
+  - For tower entities (`players`, `stations`, `loose`, `platforms`):
+    - `worldX = sim.x`
+    - `worldY = sim.z` (upward vertical axis)
+    - `worldZ = sim.y`
+  - For **Live Airspace entities (`runways`, `aircraft`, `tcas`, `storm`)**:
+    - Already emitted directly in **WebGL2 3D world coordinates `(x, y, z)`**:
+      - `x`: East/West along the runway & sky (spanning roughly `[-8.0, width + 8.0]`)
+      - `y`: Altitude above airfield (`0.0` = tarmac/runway surface, `0.15` = plane on wheels, `2.5..6.5` = airborne sky altitude)
+      - `z`: North/South depth outside the tower glass (`z = 0.0` is the north tower glass wall; **Runway 09** sits at `z = -3.2`, **Runway 27** sits at `z = -6.2`, sky/TCAS corridor at `z = -4.5..-7.5`).
 - **Fixed Timestep:** Frontend calls `game_tick(dt)` with clamped `dt <= 0.05` (target `1/60s = 0.016667`).
 
 ---
 
-## 2. Rust WASM C-ABI Exports
+## 2. Rust WASM C-ABI Exports (Unchanged 13 Exports)
 
 `wasm/Cargo.toml` MUST use `crate-type = ["cdylib"]` and **zero `[dependencies]`**.
 
@@ -36,7 +41,7 @@ All modules MUST strictly match the exports, coordinate frames, integer enums, a
 /// Returns total number of levels (7).
 #[no_mangle] pub extern "C" fn get_level_count() -> u32;
 
-/// Initializes a match.
+/// Initializes a shift.
 /// - player_count: 1..=5 (1 spawns 2 switchable solo avatars!)
 /// - level_idx: 0..=6
 /// - assist_mode: 0 = Normal, 1 = Assist Mode
@@ -48,13 +53,13 @@ All modules MUST strictly match the exports, coordinate frames, integer enums, a
 /// Sets live input for player_idx (0..player_count).
 /// In 1P solo mode, player_idx=0 controls whichever solo avatar is currently active.
 /// - move_x, move_y: [-1.0, 1.0]
-/// - buttons: bitmask (see Section 3)
+/// - buttons: bitmask (see Section 3.1)
 #[no_mangle] pub extern "C" fn game_set_input(player_idx: u32, move_x: f32, move_y: f32, buttons: u32);
 
 /// Advances simulation by dt seconds and regenerates the per-frame state JSON buffer.
 #[no_mangle] pub extern "C" fn game_tick(dt: f32);
 
-/// Level select metadata JSON (all 7 levels: names, recipes, star thresholds).
+/// Level select metadata JSON (all 7 towers: names, recipes, star thresholds).
 #[no_mangle] pub extern "C" fn get_level_meta_json_ptr() -> *const u8;
 #[no_mangle] pub extern "C" fn get_level_meta_json_len() -> usize;
 
@@ -85,8 +90,8 @@ function readWasmJson(wasm, ptrFn, lenFn) {
 ### 3.1 Input Button Bitmask (`buttons: u32`)
 | Bit | Value | Constant | Edge / Hold |
 |---:|---:|---|---|
-| 0 | `1` | `BTN_PICKUP` | Rising edge (Pick Up / Drop / Combine) |
-| 1 | `2` | `BTN_ACTION` | Hold (`PrepDesk` / `TrayReset` / `Extinguisher`), Rising edge (Throw) |
+| 0 | `1` | `BTN_PICKUP` | Rising edge (Pick Up / Drop / Place / Broadcast at `TowerRadio`) |
+| 1 | `2` | `BTN_ACTION` | Hold (`ClearanceDesk` / `GroundControl` / `TcasConsole` / `Extinguisher`), Rising edge (Throw strip) |
 | 2 | `4` | `BTN_DASH` | Rising edge (Dash, NO input buffering) |
 | 3 | `8` | `BTN_EMOTE` | Rising edge (Cycle/trigger Emote) |
 | 4 | `16` | `BTN_SWITCH` | Rising edge (1P Solo avatar switch) |
@@ -94,88 +99,107 @@ function readWasmJson(wasm, ptrFn, lenFn) {
 ### 3.2 Direction (`dir: u8`)
 `0 = North (-y)`, `1 = East (+x)`, `2 = South (+y)`, `3 = West (-x)`, `255 = None`
 
-### 3.3 TileKind (`u8`)
+### 3.3 TileKind (`u8`) — Control Tower Consoles & Floor
 | ID | Name | Walkable | Interactive | Notes |
 |---:|---|:---:|:---:|---|
-| `0` | `Void` | No | No | Tarmac drop-off / chasm (falling = 5s respawn, thrown items pass over) |
-| `1` | `Floor` | Yes | No | Standard terminal floor |
-| `2` | `IceFloor` | Yes | No | Low-friction slippery apron |
-| `3` | `Conveyor` | Yes | No | Moves players & floor items in `conveyor_dirs[i]` at `1.1 tiles/s` |
-| `4` | `Counter` | No | Yes | Plain surface; holds 1 item/tray |
-| `5` | `Wall` | No | No | Solid structural pillar/wall (blocks movement & throws) |
-| `6` | `DepotPlan` | No | Yes | Infinite `RawPlan` |
-| `7` | `DepotFuel` | No | Yes | Infinite `RawFuel` |
-| `8` | `DepotCargo` | No | Yes | Infinite `RawCargo` |
-| `9` | `DepotDeIce` | No | Yes | Infinite `RawDeIce` |
-| `10` | `DepotVip` | No | Yes | Infinite `VipPass` |
-| `11` | `PrepDesk` | No | Yes | Active-hold verification/prep desk |
-| `12` | `FuelPump` | No | Yes | Passive 10s pump (`RawFuel` → `PressurizedFuel`, burnable) |
-| `13` | `DeIceBoiler` | No | Yes | Passive 10s boiler (`MixedDeIce` → `HotDeIce`, burnable) |
-| `14` | `Dispatch` | No | Yes | Runway output hatch (serves loaded `ClearanceTray`) |
-| `15` | `TrayReturn` | No | Yes | Spawns `DirtyTray` 4s after dispatch (stacks up to 4) |
-| `16` | `TrayReset` | No | Yes | Active-hold terminal (`DirtyTray` → `CleanTray`) |
-| `17` | `RejectChute` | No | Yes | Trash chute (dumps items / clears tray contents) |
-| `18` | `Portal` | Yes | No | 2-way pneumatic portal (warps players & thrown supplies) |
+| `0` | `Void` | No | No | Open stairwell / shaft (falling = `5.0s` respawn, `2.0s` Assist; thrown strips pass over) |
+| `1` | `Floor` | Yes | No | Standard Control Tower floor |
+| `2` | `SlickFloor` | Yes | No | Low-traction waxed/wet floor (momentum sliding) |
+| `3` | `Conveyor` | Yes | No | Pneumatic strip track moving players & loose strips along `conveyor_dirs[i]` at `1.1 tiles/s` |
+| `4` | `Desk` | No | Yes | Plain pass-through counter; holds 1 item |
+| `5` | `Wall` | No | No | Solid tower structural wall/pillar (blocks movement & throws) |
+| `6` | `StripPrinter` | No | Yes | Infinite source of `StripRaw` (instant pickup on `PICKUP`) |
+| `7` | `ClearanceDesk` | No | Yes | Active-Hold (`2.2s`): `StripRaw` → `StripCleared`, OR `StripRadar` → `StripMayday` |
+| `8` | `RadarConsole` | No | Yes | Passive Timed (`7.0s`): `StripRaw` or `StripCleared` → `StripRadar` (burnable!) |
+| `9` | `DivertConsole` | No | Yes | Passive Timed (`6.5s`): `StripRaw` or `StripCleared` → `StripDiverted` (burnable!) |
+| `10` | `TowerRadio` | No | Yes | Clearance Broadcast! Accepts drop or throw of processed strip to resolve matching FIFO flight |
+| `11` | `GroundControl` | No | Yes | Active-Hold (`2.2s`): Clears an occupied/taxiing aircraft off a runway to the gate |
+| `12` | `TcasConsole` | No | Yes | Active-Hold (`2.4s`): Resolves active live TCAS Mid-Air Collision in the sky (`+80` bonus) |
+| `13` | `Shredder` | No | Yes | Trash shredder (destroys `StripBurnt` or unwanted strips) |
+| `14` | `Portal` | Yes | No | 2-way pneumatic lift warping controllers & thrown strips |
 
-### 3.4 ItemKind (`u8`) & Component Mask (`u8`)
-An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": ComponentMask }`:
+### 3.4 ItemKind (`u8`) — Flight Progress Strips & Extinguisher
+An item in JSON is represented as `null` (empty) or `{ "k": ItemKind }`:
 
-| `k` | Name | Throwable (`ACTION`) | Notes |
+| `k` | Name | Throwable (`ACTION`) | Visual / Role |
 |---:|---|:---:|---|
-| `1` | `RawPlan` | Yes | Prep at `PrepDesk` → `ClearedPlan` |
-| `2` | `RawFuel` | Yes | Cook at `FuelPump` → `PressurizedFuel` |
-| `3` | `RawCargo` | Yes | Prep at `PrepDesk` → `InspectedCargo` |
-| `4` | `RawDeIce` | Yes | Prep at `PrepDesk` → `MixedDeIce` |
-| `5` | `VipPass` | Yes | Ready component (`COMP_VIP`) |
-| `6` | `ClearedPlan` | Yes | Ready component (`COMP_PLAN`) |
-| `7` | `PressurizedFuel` | Yes | Ready component (`COMP_FUEL`) |
-| `8` | `InspectedCargo` | Yes | Ready component (`COMP_CARGO`) |
-| `9` | `MixedDeIce` | Yes | Cook at `DeIceBoiler` → `HotDeIce` |
-| `10` | `HotDeIce` | Yes | Ready component (`COMP_DEICE`) |
-| `11` | `ClearanceTray` | **No** *(Dash-Drop only)* | `m` = bitmask of loaded components (`0` = empty clean tray) |
-| `12` | `DirtyTray` | **No** *(Dash-Drop only)* | Must be reset at `TrayReset` |
-| `13` | `FireExtinguisher` | **No** *(Dash-Drop only)* | Hold `ACTION` to spray halon foam |
-| `14` | `BurntWaste` | Yes | Must be dumped at `RejectChute` |
+| `1` | `StripRaw` | Yes | White strip from `StripPrinter` |
+| `2` | `StripCleared` | Yes | Blue stamped strip (`ClearanceDesk` on `StripRaw`) → **`TAKEOFF`** at `TowerRadio` |
+| `3` | `StripRadar` | Yes | Cyan radar-locked strip (`RadarConsole`) → **`LANDING`** at `TowerRadio` (or `ClearanceDesk` → `StripMayday`) |
+| `4` | `StripDiverted` | Yes | Amber reroute strip (`DivertConsole`) → **`DIVERT`** at `TowerRadio` |
+| `5` | `StripMayday` | Yes | Flashing red priority strip (`ClearanceDesk` on `StripRadar`) → **`MAYDAY`** at `TowerRadio` |
+| `6` | `StripBurnt` | Yes | Charred/fried strip from overheated console → dump in `Shredder` |
+| `7` | `Extinguisher` | **No** *(Dash-Drop only)* | Red Halon Console Extinguisher — hold `ACTION` to spray foam cone |
 
-**`ComponentMask` (`m: u8`) bitflags** (used on `ClearanceTray` and recipes):
-- `1 << 0` (`1`): `COMP_PLAN` (`ClearedPlan`)
-- `1 << 1` (`2`): `COMP_FUEL` (`PressurizedFuel`)
-- `1 << 2` (`4`): `COMP_CARGO` (`InspectedCargo`)
-- `1 << 3` (`8`): `COMP_DEICE` (`HotDeIce`)
-- `1 << 4` (`16`): `COMP_VIP` (`VipPass`)
+### 3.5 RecipeId (`u8`) — The 4 Real ATC Flight Tasks
+| ID | Name | `b` | `n` | Required Strip (`ItemKind`) | Needs Free Runway? | Occupies Runway? |
+|---:|---|---:|---:|---|:---:|:---:|
+| `0` | `TAKEOFF` | `0` | `1` | `2` (`StripCleared`) | **Yes** | No |
+| `1` | `LANDING` | `20` | `2` | `3` (`StripRadar`) | **Yes** | **Yes** (until `GroundControl`) |
+| `2` | `DIVERT` | `20` | `2` | `4` (`StripDiverted`) | **No** | No |
+| `3` | `MAYDAY` | `40` | `3` | `5` (`StripMayday`) | **Yes** | **Yes** (until `GroundControl`) |
 
-### 3.5 RecipeId (`u8`)
-| ID | Name | `b` | `n` | Required `ComponentMask` |
-|---:|---|---:|---:|---:|
-| `0` | `Commuter` | `0` | `1` | `1` (`PLAN`) |
-| `1` | `Hopper` | `20` | `2` | `3` (`PLAN | FUEL`) |
-| `2` | `Cargo` | `20` | `3` | `7` (`PLAN | FUEL | CARGO`) |
-| `3` | `VIP` | `20` | `3` | `21` (`PLAN | CARGO | VIP`) |
-| `4` | `DeIce` | `40` | `3` | `11` (`PLAN | FUEL | DEICE`) |
-| `5` | `Transatlantic` | `40` | `4` | `15` (`PLAN | FUEL | CARGO | DEICE`) |
+### 3.6 Live 3D AircraftKind (`u8`)
+| `kind` | Name | Live 3D Visual Behavior |
+|---:|---|---|
+| `0` | `takeoff_wait` | Held short / lined up at runway threshold, waiting for `TAKEOFF` clearance |
+| `1` | `takeoff_roll` | Accelerating down runway, rotating nose-up, climbing into the sky |
+| `2` | `approach` | Descending on final approach toward runway, waiting for `LANDING` clearance |
+| `3` | `landing_roll` | Touching down with tire smoke, rolling out, and **occupying** runway (until `GroundControl` taxis it off) |
+| `4` | `divert_approach` | Inbound toward storm/runway corridor, waiting for `DIVERT` clearance |
+| `5` | `divert_bank` | Banking sharply away (`roll != 0`) and climbing out to alternate airport |
+| `6` | `mayday_approach` | Circling / descending with `smoking: true` emergency trail, waiting for `MAYDAY` clearance |
+| `7` | `tcas_a` | Live TCAS Aircraft A flying East toward collision point (climbs sharply when resolved!) |
+| `8` | `tcas_b` | Live TCAS Aircraft B flying West toward collision point (descends sharply when resolved!) |
 
-### 3.6 StationState (`u8`), GamePhase (`u8`), EmoteKind (`u8`), EventKind (`u8`)
-- **`StationState`:** `0 = Idle`, `1 = Working/Cooking`, `2 = Ready`, `3 = WarnSlow`, `4 = WarnFast`, `5 = WarnFrantic`, `6 = Burning`
+### 3.7 StationState (`u8`), GamePhase (`u8`), EmoteKind (`u8`), EventKind (`u8`)
+- **`StationState`:** `0 = Idle`, `1 = Working/Processing`, `2 = Ready`, `3 = WarnSlow`, `4 = WarnFast`, `5 = Burning`
 - **`GamePhase`:** `0 = PrepGrace`, `1 = Playing`, `2 = Ended`
-- **`EmoteKind`:** `0 = None`, `1 = MOVE!`, `2 = FUEL!`, `3 = TRAYS!`, `4 = FIRE!`
+- **`EmoteKind`:** `0 = None`, `1 = MOVE!`, `2 = GROUND!`, `3 = TCAS!`, `4 = FIRE!`
 - **`EventKind`:**
-  `0 = Pickup`, `1 = Drop`, `2 = Throw`, `3 = Catch`, `4 = Dash`, `5 = DashBump`, `6 = WorkTick`, `7 = ItemReady`, `8 = WarnBeep`, `9 = Ignite`, `10 = Extinguish`, `11 = DispatchOk`, `12 = DispatchBad`, `13 = TicketExpire`, `14 = PlatformWarn`, `15 = WindWarn`, `16 = PortalWarp`, `17 = FallVoid`, `18 = CountdownTick`, `19 = RoundEnd`
+  - `0 = Pickup`
+  - `1 = Drop`
+  - `2 = Throw`
+  - `3 = Catch`
+  - `4 = Dash`
+  - `5 = DashBump`
+  - `6 = WorkTick`
+  - `7 = ItemReady`
+  - `8 = WarnBeep`
+  - `9 = Ignite`
+  - `10 = Extinguish`
+  - `11 = ClearanceOk` *(value `v` = points earned)*
+  - `12 = ClearanceBad` *(wrong strip type)*
+  - `13 = TicketExpire`
+  - `14 = PlatformWarn`
+  - `15 = WindWarn`
+  - `16 = PortalWarp`
+  - `17 = FallVoid`
+  - `18 = CountdownTick`
+  - `19 = RoundEnd`
+  - `20 = RunwayBlocked` *(valid strip, but all runways occupied or storm-blocked!)*
+  - `21 = GroundCleared` *(aircraft cleared off runway at `GroundControl`)*
+  - `22 = TcasWarn` *(mid-air collision alert started)*
+  - `23 = TcasResolved` *(mid-air collision averted! `v` = 80)*
+  - `24 = TcasFail` *(mid-air collision failed! `v` = 25)*
+  - `25 = StormStart` *(storm cell rolled over a runway)*
 
 ---
 
 ## 4. Exact JSON Schemas
 
-### 4.1 `get_level_meta_json_*` (Array of 7 Levels)
+### 4.1 `get_level_meta_json_*` (Array of 7 Towers)
 ```json
 [
   {
     "idx": 0,
-    "name": "Terminal 1",
-    "subtitle": "Open Apron",
+    "name": "Regional Tower",
+    "subtitle": "Open Cab",
     "width": 14,
-    "height": 9,
+    "height": 8,
     "duration": 180,
     "prep_grace": true,
+    "runway_count": 1,
     "recipes": [0, 1],
     "stars": [
       [160, 280, 420, 560],
@@ -188,14 +212,14 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
 ]
 ```
 
-### 4.2 `get_level_static_json_*` (Loaded Once per Match)
+### 4.2 `get_level_static_json_*` (Loaded Once per Shift)
 ```json
 {
   "level_idx": 0,
   "width": 14,
-  "height": 9,
-  "runway_z": -3.0,
-  "tiles": [5, 5, 14, ...],
+  "height": 8,
+  "runway_count": 1,
+  "tiles": [5, 5, 10, ...],
   "conveyor_dirs": [255, 255, 1, ...],
   "portals": [
     { "x": 2, "y": 4, "pair": 0 },
@@ -220,12 +244,51 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
   "stats": {
     "dispatched": 4,
     "tips": 64,
+    "tcas_saved": 1,
     "failed": 0,
     "max_combo": 3,
     "stars": 2
   },
+  "radio_alert": { "code": 0, "t": 0.0 },
   "wind": { "state": 0, "dx": 0.0, "dy": 0.0, "t": 0.0 },
   "spark": { "active": false, "x": 0, "y": 0, "t": 0.0 },
+  "runways": [
+    {
+      "id": 0,
+      "z": -3.2,
+      "occupied": true,
+      "storm_blocked": false,
+      "clearing_progress": 0.45
+    }
+  ],
+  "aircraft": [
+    {
+      "id": 1,
+      "callsign": "UA204",
+      "kind": 0,
+      "x": 2.0, "y": 0.15, "z": -3.2,
+      "yaw": 0.0, "pitch": 0.0, "roll": 0.0,
+      "runway": 0,
+      "smoking": false,
+      "order_id": 1
+    }
+  ],
+  "tcas": {
+    "active": true,
+    "time_left": 9.4,
+    "max_time": 14.0,
+    "progress": 0.35,
+    "x1": 4.2, "y1": 3.8, "z1": -5.0,
+    "x2": 10.8, "y2": 3.8, "z2": -5.0,
+    "resolved_timer": 0.0
+  },
+  "storm": {
+    "active": true,
+    "runway": 0,
+    "x": 7.5,
+    "z": -3.2,
+    "intensity": 1.0
+  },
   "players": [
     {
       "id": 0,
@@ -234,7 +297,7 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
       "vx": 0.0, "vy": -4.2,
       "dir": 0,
       "tx": 4, "ty": 4,
-      "held": { "k": 11, "m": 3 },
+      "held": { "k": 2 },
       "dashing": false,
       "working": false,
       "spraying": false,
@@ -246,19 +309,18 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
   "stations": [
     {
       "x": 6, "y": 2,
-      "item": { "k": 2, "m": 0 },
+      "item": { "k": 1 },
       "progress": 0.65,
       "state": 1,
       "overcook": 0.0,
-      "fire": 0.0,
-      "stack": 0
+      "fire": 0.0
     }
   ],
   "loose": [
     {
       "id": 12,
       "x": 7.3, "y": 4.5, "z": 1.4,
-      "item": { "k": 1, "m": 0 },
+      "item": { "k": 1 },
       "thrown": true
     }
   ],
@@ -273,33 +335,28 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
   "tickets": [
     {
       "id": 1,
-      "recipe": 1,
-      "time_left": 54.2,
-      "max_time": 70.0,
+      "callsign": "UA204",
+      "recipe": 0,
+      "time_left": 48.2,
+      "max_time": 55.0,
       "expired_once": false
     }
   ],
-  "planes": [
-    {
-      "id": 1,
-      "recipe": 1,
-      "x": 8.4, "z": 1.2,
-      "pitch": 0.25,
-      "progress": 0.62
-    }
-  ],
   "events": [
-    { "k": 11, "x": 12.5, "y": 1.5, "v": 76 }
+    { "k": 11, "x": 12.5, "y": 1.5, "v": 28 }
   ]
 }
 ```
-*Notes on `stations[]`: Only tiles that currently have an `item != null`, `fire > 0`, `stack > 0`, or `state != 0` need to be emitted each frame, keeping snapshot size ~3–6 KB. `events[]` is cleared at the start of every `game_tick`.*
+*Notes:*
+- `radio_alert.code`: `0 = None`, `1 = "RUNWAY OCCUPIED — CLEAR GROUND!"`, `2 = "RUNWAY STORM-BLOCKED!"`, `3 = "WRONG CLEARANCE STRIP!"`.
+- `stations[]`: Only tiles with `item != null`, `fire > 0`, `progress > 0`, or `state != 0` need to be emitted each frame.
+- `events[]` is cleared at the start of every `game_tick`.
 
 ---
 
 ## 5. WebSocket Multiplayer Protocol (`server/` ↔ `web/`)
 
-**Model:** Host-authoritative WASM. Player 0 (the room creator) runs the Rust WASM simulation locally, feeds remote inputs into `game_set_input(slot, ...)`, and broadcasts `state_snapshot` at **30 Hz** (`~33ms`) plus `level_static` on match start. The Node.js server (`server/`) acts as a lightweight room manager & low-latency JSON message relay (supporting 1–5 players per room).
+**Model:** Host-authoritative WASM (100% unchanged—`server/server.mjs` and `web/net.js` require zero protocol edits). Player 0 (the room creator) runs the Rust WASM simulation locally, feeds remote inputs into `game_set_input(slot, ...)`, and broadcasts `state_snapshot` at **30 Hz** (`~33ms`) plus `level_static` on shift start.
 
 ### 5.1 Client → Server Messages
 | `type` | Payload | Sender |
@@ -308,7 +365,7 @@ An item in JSON is represented as `null` (empty) or `{ "k": ItemKind, "m": Compo
 | `join_room` | `{ "code": "ABCD", "name": "Bob" }` | Client |
 | `start_game` | `{ "level_idx": 0, "assist_mode": false }` | Host |
 | `restart_game` | `{}` | Host |
-| `input` | `{ "mx": 0.0, "my": -1.0, "btn": 1 }` | Any client (sent at 30–60 Hz or on change) |
+| `input` | `{ "mx": 0.0, "my": -1.0, "btn": 1 }` | Any client (30–60 Hz or on change) |
 | `host_static` | `{ "data": <LevelStatic> }` | Host (on init/restart) |
 | `host_state` | `{ "data": <GameState> }` | Host (at 30 Hz) |
 

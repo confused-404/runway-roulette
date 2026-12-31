@@ -1,24 +1,57 @@
 // ============================================================================
-// RUNWAY RUSH — HTML HUD Manager, Ticket Rail, Combo Flame & Results Confetti
+// RUNWAY RUSH — HTML HUD Manager, Flight Strip Rail, TCAS/Radio Alerts & Results
 // ============================================================================
 
 const STORAGE_STARS_KEY = 'runway_rush_stars_v1';
 
-export const RECIPE_DEFS = [
-  { id: 0, name: 'Commuter',      comps: ['plan'] },
-  { id: 1, name: 'Hopper',        comps: ['plan', 'fuel'] },
-  { id: 2, name: 'Cargo',         comps: ['plan', 'fuel', 'cargo'] },
-  { id: 3, name: 'VIP Jet',       comps: ['plan', 'cargo', 'vip'] },
-  { id: 4, name: 'De-Ice',        comps: ['plan', 'fuel', 'deice'] },
-  { id: 5, name: 'Transatlantic', comps: ['plan', 'fuel', 'cargo', 'deice'] },
+// Matches RecipeId (0..3) in docs/WASM_CONTRACT.md
+export const TASK_DEFS = [
+  {
+    id: 0,
+    badge: 'TAKEOFF',
+    cls: 'takeoff',
+    steps: [
+      { label: 'CLEARANCE', cls: 'step-clear' },
+      { label: 'RADIO',     cls: 'step-radio' },
+    ],
+  },
+  {
+    id: 1,
+    badge: 'LANDING',
+    cls: 'landing',
+    steps: [
+      { label: 'RADAR', cls: 'step-radar' },
+      { label: 'RADIO', cls: 'step-radio' },
+    ],
+  },
+  {
+    id: 2,
+    badge: 'DIVERT',
+    cls: 'divert',
+    steps: [
+      { label: 'DIVERT', cls: 'step-divert' },
+      { label: 'RADIO',  cls: 'step-radio' },
+    ],
+  },
+  {
+    id: 3,
+    badge: 'MAYDAY',
+    cls: 'mayday',
+    steps: [
+      { label: 'RADAR',     cls: 'step-radar' },
+      { label: 'CLEARANCE', cls: 'step-clear' },
+      { label: 'RADIO',     cls: 'step-radio' },
+    ],
+  },
 ];
 
-const COMP_CHIP_INFO = {
-  plan:  { icon: '📋', label: 'PLAN',  cls: 'plan' },
-  fuel:  { icon: '⛽', label: 'FUEL',  cls: 'fuel' },
-  cargo: { icon: '📦', label: 'CARGO', cls: 'cargo' },
-  deice: { icon: '❄️', label: 'DEICE', cls: 'deice' },
-  vip:   { icon: '👑', label: 'VIP',   cls: 'vip' },
+// Keep RECIPE_DEFS alias in case any module imports it
+export const RECIPE_DEFS = TASK_DEFS;
+
+const RADIO_ALERT_MESSAGES = {
+  1: '⚠ RUNWAY OCCUPIED — CLEAR GROUND CONTROL!',
+  2: '⛈ RUNWAY STORM-CLOSED — DIVERT OR WAIT!',
+  3: '✕ WRONG STRIP FOR ACTIVE FLIGHT!',
 };
 
 const PLAYER_SHAPES = ['shape-circle', 'shape-triangle', 'shape-square', 'shape-hex', 'shape-star'];
@@ -50,6 +83,16 @@ export class GameHUD {
   constructor() {
     this.hudLayer = document.getElementById('hud-layer');
     this.ticketRail = document.getElementById('ticket-rail');
+
+    // Urgent TCAS & Radio Alert Banners
+    this.tcasBanner = document.getElementById('tcas-banner');
+    this.tcasCountdown = document.getElementById('tcas-countdown');
+    this.tcasTimeFill = document.getElementById('tcas-time-fill');
+    this.tcasProgressRow = document.getElementById('tcas-progress-row');
+    this.tcasProgressFill = document.getElementById('tcas-progress-fill');
+    this.radioAlertBanner = document.getElementById('radio-alert-banner');
+    this.radioAlertText = document.getElementById('radio-alert-text');
+
     this.scoreEl = document.getElementById('hud-score');
     this.comboBadge = document.getElementById('combo-badge');
     this.comboMultEl = document.getElementById('hud-combo-mult');
@@ -70,6 +113,7 @@ export class GameHUD {
     this.resultsStars = Array.from(document.querySelectorAll('#results-stars .result-star'));
     this.resultsCaption = document.getElementById('results-star-caption');
     this.resDispatched = document.getElementById('res-dispatched');
+    this.resTcasSaved = document.getElementById('res-tcas-saved');
     this.resTips = document.getElementById('res-tips');
     this.resFailed = document.getElementById('res-failed');
     this.resMaxCombo = document.getElementById('res-max-combo');
@@ -100,6 +144,8 @@ export class GameHUD {
     this.ticketRail.innerHTML = '';
     this._ticketNodes.clear();
     this._lastPlayerSignature = '';
+    if (this.tcasBanner) this.tcasBanner.classList.add('hidden');
+    if (this.radioAlertBanner) this.radioAlertBanner.classList.add('hidden');
     this.hideResults();
   }
 
@@ -149,11 +195,51 @@ export class GameHUD {
     this.timerPanel.classList.toggle('prep-mode', isPrep);
     this.timerPanel.classList.toggle('urgent', isUrgent);
 
-    // 6. Departure Ticket Rail (up to 5 FIFO tickets)
+    // 6. Flight Strip Rail (up to 5 FIFO strips)
     this._updateTickets(state.tickets || []);
 
-    // 7. Player Pills Strip
+    // 7. Live TCAS & Radio Alert Banners
+    this._updateTcasBanner(state.tcas);
+    this._updateRadioAlert(state.radio_alert);
+
+    // 8. Player Pills Strip
     this._updatePlayersStrip(state, playerCount);
+  }
+
+  _updateTcasBanner(tcas) {
+    if (!this.tcasBanner) return;
+    if (!tcas || !tcas.active) {
+      this.tcasBanner.classList.add('hidden');
+      return;
+    }
+    this.tcasBanner.classList.remove('hidden');
+    const timeLeft = Math.max(0, tcas.time_left || 0);
+    const maxTime = Math.max(0.1, tcas.max_time || 14.0);
+    const timePct = Math.max(0, Math.min(100, (timeLeft / maxTime) * 100));
+    const prog = Math.max(0, Math.min(1, tcas.progress || 0));
+
+    this.tcasCountdown.textContent = `${timeLeft.toFixed(1)}s`;
+    this.tcasTimeFill.style.width = `${timePct.toFixed(1)}%`;
+
+    if (this.tcasProgressRow && this.tcasProgressFill) {
+      const showProg = prog > 0.005;
+      this.tcasProgressRow.classList.toggle('hidden', !showProg);
+      this.tcasProgressFill.style.width = `${(prog * 100).toFixed(1)}%`;
+    }
+  }
+
+  _updateRadioAlert(alert) {
+    if (!this.radioAlertBanner || !this.radioAlertText) return;
+    if (!alert || !alert.code || (alert.t || 0) <= 0) {
+      this.radioAlertBanner.classList.add('hidden');
+      return;
+    }
+    const msg = RADIO_ALERT_MESSAGES[alert.code] || '⚠ CHECK TOWER RADIO!';
+    this.radioAlertText.textContent = msg;
+    this.radioAlertBanner.classList.remove('hidden', 'alert-occupied', 'alert-storm', 'alert-wrong');
+    if (alert.code === 1) this.radioAlertBanner.classList.add('alert-occupied');
+    else if (alert.code === 2) this.radioAlertBanner.classList.add('alert-storm');
+    else this.radioAlertBanner.classList.add('alert-wrong');
   }
 
   _getThresholds(levelMeta, playerCount) {
@@ -186,7 +272,7 @@ export class GameHUD {
     const visible = tickets.slice(0, 5);
     const activeIds = new Set(visible.map((t) => t.id));
 
-    // Remove resolved tickets
+    // Remove resolved strips
     for (const [id, node] of this._ticketNodes.entries()) {
       if (!activeIds.has(id)) {
         node.remove();
@@ -222,9 +308,11 @@ export class GameHUD {
   }
 
   _createTicketCard(tk) {
-    const recipe = RECIPE_DEFS[tk.recipe] || RECIPE_DEFS[0];
+    const task = TASK_DEFS[tk.recipe] || TASK_DEFS[0];
+    const callsign = tk.callsign || `FLT-${tk.id}`;
+
     const card = document.createElement('div');
-    card.className = 'ticket-card';
+    card.className = `ticket-card task-${task.cls}`;
 
     const track = document.createElement('div');
     track.className = 'ticket-patience-track';
@@ -236,22 +324,34 @@ export class GameHUD {
 
     const header = document.createElement('div');
     header.className = 'ticket-header';
-    const nameEl = document.createElement('div');
-    nameEl.className = 'ticket-name';
-    nameEl.textContent = recipe.name;
-    header.appendChild(nameEl);
+
+    const callsignEl = document.createElement('div');
+    callsignEl.className = 'ticket-callsign';
+    callsignEl.textContent = callsign;
+    header.appendChild(callsignEl);
+
+    const badgeEl = document.createElement('span');
+    badgeEl.className = `task-badge ${task.cls}`;
+    badgeEl.textContent = task.badge;
+    header.appendChild(badgeEl);
+
     card.appendChild(header);
 
-    const compsEl = document.createElement('div');
-    compsEl.className = 'ticket-components';
-    for (const cKey of recipe.comps) {
-      const info = COMP_CHIP_INFO[cKey];
+    const stepsEl = document.createElement('div');
+    stepsEl.className = 'ticket-steps';
+    task.steps.forEach((st, i) => {
+      if (i > 0) {
+        const arrow = document.createElement('span');
+        arrow.className = 'step-arrow';
+        arrow.textContent = '→';
+        stepsEl.appendChild(arrow);
+      }
       const chip = document.createElement('span');
-      chip.className = `comp-chip ${info.cls}`;
-      chip.textContent = `${info.icon} ${info.label}`;
-      compsEl.appendChild(chip);
-    }
-    card.appendChild(compsEl);
+      chip.className = `step-chip ${st.cls}`;
+      chip.textContent = st.label;
+      stepsEl.appendChild(chip);
+    });
+    card.appendChild(stepsEl);
 
     return card;
   }
@@ -290,10 +390,13 @@ export class GameHUD {
     const isNewBest = saveEarnedStars(levelIdx, earned);
 
     this.resultsTitle.textContent = levelMeta
-      ? `Level ${levelIdx + 1}: ${levelMeta.name} — ${levelMeta.subtitle}`
+      ? `Tower ${levelIdx + 1}: ${levelMeta.name} — ${levelMeta.subtitle}`
       : 'Shift Complete';
 
     this.resDispatched.textContent = String(stats.dispatched || 0);
+    if (this.resTcasSaved) {
+      this.resTcasSaved.textContent = String(stats.tcas_saved || 0);
+    }
     this.resTips.textContent = `+${stats.tips || 0}`;
     this.resFailed.textContent = String(stats.failed || 0);
     this.resMaxCombo.textContent = `${Math.max(1, stats.max_combo || 1)}x`;

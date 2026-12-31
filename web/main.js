@@ -14,13 +14,13 @@ const HOST_BROADCAST_INTERVAL = 1 / 30; // 30 Hz state_snapshot broadcast
 const CLIENT_INPUT_INTERVAL = 1 / 60;
 
 const LEVEL_MECHANIC_TAGS = [
-  ['Open Apron', 'FIFO Combo'],
-  ['1-Tile Corridors', 'Body-Blocking'],
-  ['2-Tile Chasm', 'Throw Supplies'],
-  ['Conveyors', 'Dual Burners'],
-  ['Moving Airbridges', 'Void Respawn'],
-  ['Ice Floor', 'Crosswind', 'Portals'],
-  ['Dirty Start', 'Sparks', 'All 6 Flights'],
+  ['Open Cab', 'Takeoff & Landing', 'Ground Clear'],
+  ['1-Tile Aisles', 'Live TCAS Alert'],
+  ['Split Tower', 'Throw Strips', 'Storms & Divert'],
+  ['Twin Runways', 'MAYDAY Strips', 'Conveyor'],
+  ['Sliding Catwalks', 'Twin Runways'],
+  ['Slick Floor', 'Crosswind', 'Pneumatic Lifts'],
+  ['Occupied Start', 'Console Surges', 'All Hazards'],
 ];
 
 const PLAYER_BADGE_CLASSES = ['p1-badge', 'p2-badge', 'p3-badge', 'p4-badge', 'p5-badge'];
@@ -313,7 +313,7 @@ class RunwayRushApp {
         this.wasm.get_level_meta_json_len
       ) || [];
 
-      this.wasmStatus.textContent = `WASM Ready · ${this.levelMetaList.length} Terminals Loaded`;
+      this.wasmStatus.textContent = `WASM Ready · ${this.levelMetaList.length} Control Towers Loaded`;
       this.wasmStatus.classList.add('ready');
       this._renderLevelCards();
 
@@ -408,7 +408,7 @@ class RunwayRushApp {
         this.lobbyPlayerList.appendChild(row);
       }
       this.lobbyRoleHint.textContent = this.net.isHost
-        ? 'You are the Host. Pick any terminal on the right and click LAUNCH SHIFT!'
+        ? 'You are the Host. Pick any control tower on the right and click LAUNCH SHIFT!'
         : 'Waiting for the Host to launch the shift…';
     }
 
@@ -455,7 +455,7 @@ class RunwayRushApp {
 
       card.innerHTML = `
         <div class="level-card-top">
-          <span class="level-num">Terminal ${idx + 1}</span>
+          <span class="level-num">Tower ${idx + 1}</span>
           <span class="level-stars">${starsHtml}</span>
         </div>
         <div class="level-name">${this._escapeHtml(meta.name)}</div>
@@ -572,7 +572,7 @@ class RunwayRushApp {
       this.screen = 'paused';
       const meta = this.levelMetaList[this.selectedLevelIdx];
       this.pauseLevelTitle.textContent = meta
-        ? `Level ${meta.idx + 1}: ${meta.name}`
+        ? `Tower ${meta.idx + 1}: ${meta.name}`
         : 'Shift Paused';
       this.pauseOverlay.classList.remove('hidden');
       this.input.setGameplayActive(false);

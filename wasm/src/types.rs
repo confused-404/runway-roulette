@@ -1,4 +1,4 @@
-// RUNWAY RUSH — Core Types, Enums & State Structs
+// RUNWAY RUSH — Core Types, Enums & State Structs (Real-ATC Engine)
 // Strictly matches docs/WASM_CONTRACT.md
 
 // Input button bitmasks
@@ -15,12 +15,9 @@ pub const DIR_S: u8 = 2;
 pub const DIR_W: u8 = 3;
 pub const DIR_NONE: u8 = 255;
 
-// Component bitmask flags (used on ClearanceTray and recipes)
-pub const COMP_PLAN: u8 = 1 << 0;  // 1: ClearedPlan
-pub const COMP_FUEL: u8 = 1 << 1;  // 2: PressurizedFuel
-pub const COMP_CARGO: u8 = 1 << 2; // 4: InspectedCargo
-pub const COMP_DEICE: u8 = 1 << 3; // 8: HotDeIce
-pub const COMP_VIP: u8 = 1 << 4;   // 16: VipPass
+// Runway world Z coordinates outside the north tower glass (z = 0.0)
+pub const RUNWAY_09_Z: f32 = -3.2;
+pub const RUNWAY_27_Z: f32 = -6.2;
 
 #[allow(dead_code)]
 #[repr(u8)]
@@ -28,23 +25,19 @@ pub const COMP_VIP: u8 = 1 << 4;   // 16: VipPass
 pub enum TileKind {
     Void = 0,
     Floor = 1,
-    IceFloor = 2,
+    SlickFloor = 2,
     Conveyor = 3,
-    Counter = 4,
+    Desk = 4,
     Wall = 5,
-    DepotPlan = 6,
-    DepotFuel = 7,
-    DepotCargo = 8,
-    DepotDeIce = 9,
-    DepotVip = 10,
-    PrepDesk = 11,
-    FuelPump = 12,
-    DeIceBoiler = 13,
-    Dispatch = 14,
-    TrayReturn = 15,
-    TrayReset = 16,
-    RejectChute = 17,
-    Portal = 18,
+    StripPrinter = 6,
+    ClearanceDesk = 7,
+    RadarConsole = 8,
+    DivertConsole = 9,
+    TowerRadio = 10,
+    GroundControl = 11,
+    TcasConsole = 12,
+    Shredder = 13,
+    Portal = 14,
 }
 
 impl TileKind {
@@ -52,7 +45,7 @@ impl TileKind {
     pub fn is_walkable(self) -> bool {
         matches!(
             self,
-            TileKind::Floor | TileKind::IceFloor | TileKind::Conveyor | TileKind::Portal
+            TileKind::Floor | TileKind::SlickFloor | TileKind::Conveyor | TileKind::Portal
         )
     }
 
@@ -66,19 +59,15 @@ impl TileKind {
     pub fn is_interactive(self) -> bool {
         matches!(
             self,
-            TileKind::Counter
-                | TileKind::DepotPlan
-                | TileKind::DepotFuel
-                | TileKind::DepotCargo
-                | TileKind::DepotDeIce
-                | TileKind::DepotVip
-                | TileKind::PrepDesk
-                | TileKind::FuelPump
-                | TileKind::DeIceBoiler
-                | TileKind::Dispatch
-                | TileKind::TrayReturn
-                | TileKind::TrayReset
-                | TileKind::RejectChute
+            TileKind::Desk
+                | TileKind::StripPrinter
+                | TileKind::ClearanceDesk
+                | TileKind::RadarConsole
+                | TileKind::DivertConsole
+                | TileKind::TowerRadio
+                | TileKind::GroundControl
+                | TileKind::TcasConsole
+                | TileKind::Shredder
         )
     }
 
@@ -86,11 +75,12 @@ impl TileKind {
     pub fn is_flammable_surface(self) -> bool {
         matches!(
             self,
-            TileKind::Counter
-                | TileKind::PrepDesk
-                | TileKind::FuelPump
-                | TileKind::DeIceBoiler
-                | TileKind::TrayReset
+            TileKind::Desk
+                | TileKind::ClearanceDesk
+                | TileKind::RadarConsole
+                | TileKind::DivertConsole
+                | TileKind::GroundControl
+                | TileKind::TcasConsole
         )
     }
 }
@@ -98,60 +88,62 @@ impl TileKind {
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ItemKind {
-    RawPlan = 1,
-    RawFuel = 2,
-    RawCargo = 3,
-    RawDeIce = 4,
-    VipPass = 5,
-    ClearedPlan = 6,
-    PressurizedFuel = 7,
-    InspectedCargo = 8,
-    MixedDeIce = 9,
-    HotDeIce = 10,
-    ClearanceTray = 11,
-    DirtyTray = 12,
-    FireExtinguisher = 13,
-    BurntWaste = 14,
+    StripRaw = 1,
+    StripCleared = 2,
+    StripRadar = 3,
+    StripDiverted = 4,
+    StripMayday = 5,
+    StripBurnt = 6,
+    Extinguisher = 7,
 }
 
 impl ItemKind {
     #[inline]
     pub fn is_throwable(self) -> bool {
-        !matches!(
-            self,
-            ItemKind::ClearanceTray | ItemKind::DirtyTray | ItemKind::FireExtinguisher
-        )
+        self != ItemKind::Extinguisher
     }
 
     #[inline]
-    pub fn component_bit(self) -> u8 {
-        match self {
-            ItemKind::ClearedPlan => COMP_PLAN,
-            ItemKind::PressurizedFuel => COMP_FUEL,
-            ItemKind::InspectedCargo => COMP_CARGO,
-            ItemKind::HotDeIce => COMP_DEICE,
-            ItemKind::VipPass => COMP_VIP,
-            _ => 0,
-        }
+    pub fn is_strip(self) -> bool {
+        self != ItemKind::Extinguisher
+    }
+
+    #[inline]
+    pub fn is_broadcast_strip(self) -> bool {
+        matches!(
+            self,
+            ItemKind::StripCleared
+                | ItemKind::StripRadar
+                | ItemKind::StripDiverted
+                | ItemKind::StripMayday
+        )
     }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub kind: ItemKind,
-    pub mask: u8,
 }
 
 impl Item {
     #[inline]
-    pub const fn new(kind: ItemKind, mask: u8) -> Self {
-        Self { kind, mask }
-    }
-
-    #[inline]
     pub const fn simple(kind: ItemKind) -> Self {
-        Self { kind, mask: 0 }
+        Self { kind }
     }
+}
+
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AircraftKind {
+    TakeoffWait = 0,
+    TakeoffRoll = 1,
+    Approach = 2,
+    LandingRoll = 3,
+    DivertApproach = 4,
+    DivertBank = 5,
+    MaydayApproach = 6,
+    TcasA = 7,
+    TcasB = 8,
 }
 
 #[repr(u8)]
@@ -162,8 +154,7 @@ pub enum StationState {
     Ready = 2,
     WarnSlow = 3,
     WarnFast = 4,
-    WarnFrantic = 5,
-    Burning = 6,
+    Burning = 5,
 }
 
 #[repr(u8)]
@@ -180,8 +171,8 @@ pub enum GamePhase {
 pub enum EmoteKind {
     None = 0,
     Move = 1,
-    Fuel = 2,
-    Trays = 3,
+    Ground = 2,
+    Tcas = 3,
     Fire = 4,
 }
 
@@ -199,8 +190,8 @@ pub enum EventKind {
     WarnBeep = 8,
     Ignite = 9,
     Extinguish = 10,
-    DispatchOk = 11,
-    DispatchBad = 12,
+    ClearanceOk = 11,
+    ClearanceBad = 12,
     TicketExpire = 13,
     PlatformWarn = 14,
     WindWarn = 15,
@@ -208,6 +199,12 @@ pub enum EventKind {
     FallVoid = 17,
     CountdownTick = 18,
     RoundEnd = 19,
+    RunwayBlocked = 20,
+    GroundCleared = 21,
+    TcasWarn = 22,
+    TcasResolved = 23,
+    TcasFail = 24,
+    StormStart = 25,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -275,6 +272,44 @@ impl SparkConfig {
 }
 
 #[derive(Copy, Clone, Debug)]
+pub struct TcasConfig {
+    pub enabled: bool,
+    pub interval: f32,
+    pub duration: f32,
+    pub first_delay: f32,
+}
+
+impl TcasConfig {
+    pub const fn disabled() -> Self {
+        Self {
+            enabled: false,
+            interval: 45.0,
+            duration: 14.0,
+            first_delay: 24.0,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct StormConfig {
+    pub enabled: bool,
+    pub interval: f32,
+    pub duration: f32,
+    pub first_delay: f32,
+}
+
+impl StormConfig {
+    pub const fn disabled() -> Self {
+        Self {
+            enabled: false,
+            interval: 38.0,
+            duration: 16.0,
+            first_delay: 18.0,
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
 pub struct InitialItem {
     pub x: usize,
     pub y: usize,
@@ -290,6 +325,8 @@ pub struct LevelDef {
     pub height: usize,
     pub duration: f32,
     pub prep_grace: bool,
+    pub runway_count: u8,
+    pub initial_occupied_runway: bool,
     pub recipes: Vec<u8>,
     pub opening_recipes: Vec<u8>,
     pub spawn_interval: f32,
@@ -298,11 +335,12 @@ pub struct LevelDef {
     pub conveyor_dirs: Vec<u8>,
     pub spawns: [(f32, f32); 5],
     pub initial_items: Vec<InitialItem>,
-    pub initial_dirty_trays: u8,
     pub portals: Vec<PortalDef>,
     pub platforms: Vec<PlatformDef>,
     pub wind: WindConfig,
     pub spark: SparkConfig,
+    pub tcas: TcasConfig,
+    pub storm: StormConfig,
 }
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -400,7 +438,6 @@ pub struct Station {
     pub warn_beep_t: f32,
     pub fire: f32,
     pub fire_spread_t: f32,
-    pub stack: u8,
 }
 
 impl Station {
@@ -415,14 +452,13 @@ impl Station {
             warn_beep_t: 0.0,
             fire: 0.0,
             fire_spread_t: 6.0,
-            stack: 0,
         }
     }
 
     pub fn should_emit(&self) -> bool {
         self.item.is_some()
             || self.fire > 0.0
-            || self.stack > 0
+            || self.progress > 0.0
             || self.state != StationState::Idle
     }
 }
@@ -478,20 +514,76 @@ impl MovingPlatform {
 #[derive(Clone, Debug)]
 pub struct OrderTicket {
     pub id: u32,
+    pub callsign: String,
     pub recipe: u8,
     pub time_left: f32,
     pub max_time: f32,
     pub expired_once: bool,
 }
 
+#[derive(Copy, Clone, Debug)]
+pub struct RunwayState {
+    pub id: u8,
+    pub z: f32,
+    pub occupied: bool,
+    pub occupied_order: u32,
+    pub storm_blocked: bool,
+    pub clearing_progress: f32,
+}
+
 #[derive(Clone, Debug)]
-pub struct PlaneAnim {
+pub struct Aircraft {
     pub id: u32,
-    pub recipe: u8,
+    pub callsign: String,
+    pub kind: AircraftKind,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub roll: f32,
+    pub runway: u8,
+    pub smoking: bool,
+    pub order_id: u32,
+    // Internal animation state
+    pub speed: f32,
+    pub anim_t: f32,
+    pub parked: bool,
+    pub taxi_off: bool,
+    pub tcas_evade: i8, // 0 = converging, 1 = climb/bank, -1 = descend/bank, 2 = failed veer
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct TcasState {
+    pub active: bool,
+    pub time_left: f32,
+    pub max_time: f32,
+    pub progress: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub z1: f32,
+    pub x2: f32,
+    pub y2: f32,
+    pub z2: f32,
+    pub resolved_timer: f32,
+    pub cooldown: f32,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct StormState {
+    pub active: bool,
+    pub runway: u8,
     pub x: f32,
     pub z: f32,
-    pub pitch: f32,
-    pub progress: f32,
+    pub intensity: f32,
+    pub timer: f32,
+    pub cooldown: f32,
+}
+
+#[derive(Copy, Clone, Debug, Default)]
+pub struct RadioAlert {
+    pub code: u8, // 0 = None, 1 = RunwayOccupied, 2 = StormBlocked, 3 = WrongStrip
+    pub t: f32,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -516,6 +608,7 @@ pub struct SparkState {
 pub struct MatchStats {
     pub dispatched: u32,
     pub tips: u32,
+    pub tcas_saved: u32,
     pub failed: u32,
     pub max_combo: u32,
     pub stars: u8,
@@ -541,21 +634,25 @@ pub struct GameState {
     pub combo_streak: u32,
     pub active_solo_idx: u8,
     pub stats: MatchStats,
+    pub radio_alert: RadioAlert,
     pub wind: WindState,
     pub spark: SparkState,
+    pub runways: Vec<RunwayState>,
+    pub aircraft: Vec<Aircraft>,
+    pub tcas: TcasState,
+    pub storm: StormState,
     pub players: Vec<Player>,
     pub inputs: [PlayerInput; 5],
     pub stations: Vec<Station>,
     pub loose: Vec<LooseItem>,
     pub platforms: Vec<MovingPlatform>,
     pub tickets: Vec<OrderTicket>,
-    pub planes: Vec<PlaneAnim>,
     pub events: Vec<GameEvent>,
-    pub dirty_tray_queue: Vec<f32>,
     pub extinguisher_home: Option<(usize, usize)>,
     pub next_loose_id: u32,
     pub next_ticket_id: u32,
-    pub next_plane_id: u32,
+    pub next_aircraft_id: u32,
+    pub next_occupied_seq: u32,
     pub opening_idx: usize,
     pub spawn_timer: f32,
     pub last_countdown_sec: i32,
