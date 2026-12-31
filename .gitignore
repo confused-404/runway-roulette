@@ -1,2 +1,15 @@
+# Rust build artifacts
+wasm/target/
+
+# Node dependencies (none required, ignored if added locally)
 node_modules/
-dist/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+
+# Note: web/runway_rush.wasm is intentionally tracked so anyone can run
+# `npm start` immediately without needing the Rust toolchain installed.

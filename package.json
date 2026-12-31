@@ -1,32 +1,15 @@
 {
-  "name": "runway-roulette",
+  "name": "runway-rush",
   "version": "1.0.0",
-  "description": "",
-  "scripts": {
-    "test": "node --test",
-    "dev": "node server/index.js",
-    "build": "vite build",
-    "start": "node server/index.js production",
-    "e2e": "node tests/browser/room.mjs",
-    "e2e:airports": "node tests/browser/workshop.mjs && node tests/browser/routes.mjs && node tests/browser/ground.mjs && node tests/browser/skyline.mjs && node tests/browser/gateway.mjs && node tests/browser/ramp.mjs && node tests/browser/districts.mjs && node tests/browser/reconnect.mjs",
-    "format": "prettier --write \"src/**/*.{js,css}\" \"server/*.js\" \"tests/**/*.{js,mjs}\"",
-    "capacity": "node tests/capacity.mjs"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
   "type": "module",
-  "dependencies": {
-    "@fontsource/lilita-one": "^6.0.0",
-    "@fontsource/nunito": "^6.0.1",
-    "clipper-lib": "^6.4.2",
-    "lucide": "^1.96.0",
-    "three": "^0.188.0",
-    "ws": "^8.23.4"
+  "description": "1-5 Player Co-op 3D Air Traffic Control Party Game (Rust WASM + WebGL2 + Zero-Dependency Node.js WebSocket Server)",
+  "scripts": {
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "start": "node server/server.mjs",
+    "dev": "node scripts/build-wasm.mjs && node server/server.mjs"
   },
-  "devDependencies": {
-    "playwright": "^1.66.1",
-    "prettier": "^3.10.3",
-    "vite": "^8.4.6"
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

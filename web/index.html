@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RUNWAY RUSH — Co-op Airport Control Chaos</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 3D WebGL2 Diorama Canvas -->
+    <canvas id="gl-canvas"></canvas>
+    <!-- 2D World-Space Diegetic Icons, Progress Bars & Popups -->
+    <canvas id="overlay-canvas"></canvas>
+
+    <!-- IN-GAME HUD LAYER -->
+    <div id="hud-layer" class="hidden" aria-live="polite">
+      <!-- Top-Left: Horizontal FIFO Departure Ticket Rail (up to 5 tickets) -->
+      <div id="ticket-rail" class="ticket-rail" aria-label="Departure Tickets"></div>
+
+      <!-- Top-Right: Utility Controls + Assist Badge + Room Indicator -->
+      <div class="hud-top-right">
+        <div id="assist-badge" class="pill-badge assist-badge hidden">ASSIST MODE</div>
+        <div id="hud-room-badge" class="pill-badge room-badge hidden">ROOM <span id="hud-room-code">----</span></div>
+        <button id="btn-hud-mute" class="icon-btn" title="Toggle Audio (Mute)" aria-label="Toggle Audio">🔊</button>
+        <button id="btn-hud-retry" class="icon-btn" title="Instant Retry (R)" aria-label="Instant Retry">↻</button>
+        <button id="btn-hud-pause" class="icon-btn" title="Pause (Esc / P)" aria-label="Pause">⏸</button>
+      </div>
+
+      <!-- Bottom-Left: Score + Combo Multiplier (1x-4x) + Animated Flame -->
+      <div id="score-panel" class="score-panel">
+        <div class="score-top-row">
+          <div class="score-box">
+            <div class="hud-label">SCORE</div>
+            <div id="hud-score" class="score-value">0</div>
+          </div>
+          <div id="combo-badge" class="combo-badge level-1">
+            <div id="combo-flame" class="combo-flame" aria-hidden="true">🔥</div>
+            <div class="combo-text">
+              <span id="hud-combo-mult">1x</span>
+              <span class="combo-sub">COMBO</span>
+            </div>
+          </div>
+        </div>
+        <div class="star-progress-row">
+          <div class="star-progress-track">
+            <div id="hud-star-fill" class="star-progress-fill" style="width: 0%"></div>
+          </div>
+          <div id="hud-star-next" class="star-next-label">★ 160</div>
+        </div>
+      </div>
+
+      <!-- Bottom-Center: Active Player Badges + Quick Controls Legend -->
+      <div class="hud-bottom-center">
+        <div id="hud-players" class="hud-players"></div>
+        <div id="hud-controls-strip" class="hud-controls-strip">
+          <span><kbd>WASD</kbd> Move</span>
+          <span><kbd>Space</kbd> Pick/Drop</span>
+          <span><kbd>E</kbd> Work/Throw</span>
+          <span><kbd>Shift</kbd> Dash</span>
+          <span><kbd>Q</kbd> Emote</span>
+          <span id="hud-solo-hint" class="hidden"><kbd>Tab</kbd> Switch</span>
+          <span><kbd>R</kbd> Retry</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right: Countdown Clock + PREP Grace Badge -->
+      <div id="timer-panel" class="timer-panel">
+        <div id="prep-badge" class="prep-badge hidden">PREP</div>
+        <div class="timer-icon" aria-hidden="true">⏱</div>
+        <div id="hud-timer" class="timer-value">03:00</div>
+      </div>
+    </div>
+
+    <!-- TITLE, LOBBY & LEVEL SELECT OVERLAY -->
+    <div id="menu-overlay" class="overlay-backdrop">
+      <div class="menu-shell">
+        <!-- Header -->
+        <header class="menu-header">
+          <div class="brand-block">
+            <div class="brand-kicker">AIRPORT CONTROL TOWER CO-OP • 1–5 PLAYERS</div>
+            <h1 class="brand-title">
+              <span class="title-runway">RUNWAY</span>
+              <span class="title-rush">RUSH</span>
+            </h1>
+          </div>
+          <div class="header-actions">
+            <label class="toggle-chip assist-toggle" title="Assist Mode: +60s round time, 1.5x ticket patience, no burning or spark fires, 2s respawn">
+              <input type="checkbox" id="chk-assist" />
+              <span class="toggle-slider"></span>
+              <span class="toggle-text">Assist Mode</span>
+            </label>
+            <button id="btn-menu-mute" class="icon-btn large" title="Toggle Audio">🔊</button>
+          </div>
+        </header>
+
+        <!-- Main Grid: Setup Left, 7-Level Campaign Right -->
+        <div class="menu-grid">
+          <!-- Left Column: Local / Online Setup & Controls -->
+          <section class="panel setup-panel">
+            <div class="mode-tabs" role="tablist">
+              <button id="tab-local" class="mode-tab active" role="tab" aria-selected="true">Local Co-op (1–5P)</button>
+              <button id="tab-online" class="mode-tab" role="tab" aria-selected="false">Online Room (5P)</button>
+            </div>
+
+            <!-- LOCAL MODE -->
+            <div id="panel-local" class="mode-body">
+              <div class="field-label">Crew Size</div>
+              <div id="player-count-group" class="player-count-group">
+                <button class="count-btn active" data-count="1">1P Solo</button>
+                <button class="count-btn" data-count="2">2P</button>
+                <button class="count-btn" data-count="3">3P</button>
+                <button class="count-btn" data-count="4">4P</button>
+                <button class="count-btn" data-count="5">5P</button>
+              </div>
+
+              <div class="inline-option-row">
+                <label class="toggle-chip small">
+                  <input type="checkbox" id="chk-split-gamepad" />
+                  <span class="toggle-slider"></span>
+                  <span class="toggle-text">Split-Gamepad (2P per controller)</span>
+                </label>
+                <span id="gamepad-status" class="gamepad-status">🎮 0 Gamepads</span>
+              </div>
+
+              <div class="field-label">Colorblind-Safe Crew &amp; Controls</div>
+              <div id="crew-bindings" class="crew-bindings">
+                <div class="binding-row p1">
+                  <span class="p-badge p1-badge"><span class="shape-circle"></span>P1</span>
+                  <span class="binding-keys"><kbd>WASD</kbd> Move · <kbd>Space</kbd> Pick · <kbd>E</kbd>/<kbd>LCtrl</kbd> Work/Throw · <kbd>LShift</kbd> Dash · <kbd>Q</kbd> Emote · <kbd>Tab</kbd> 1P Switch</span>
+                </div>
+                <div class="binding-row p2">
+                  <span class="p-badge p2-badge"><span class="shape-triangle"></span>P2</span>
+                  <span class="binding-keys"><kbd>Arrows</kbd> Move · <kbd>Enter</kbd>/<kbd>/</kbd> Pick · <kbd>RShift</kbd>/<kbd>.</kbd> Work/Throw · <kbd>RCtrl</kbd>/<kbd>'</kbd> Dash · <kbd>M</kbd> Emote</span>
+                </div>
+                <div class="binding-row p3">
+                  <span class="p-badge p3-badge"><span class="shape-square"></span>P3</span>
+                  <span class="binding-keys"><kbd>IJKL</kbd> Move · <kbd>U</kbd> Pick · <kbd>O</kbd> Work/Throw · <kbd>H</kbd> Dash · <kbd>Y</kbd> Emote</span>
+                </div>
+                <div class="binding-row p4">
+                  <span class="p-badge p4-badge"><span class="shape-hex"></span>P4</span>
+                  <span class="binding-keys">Gamepad 1–5 (or Split-Gamepad): <kbd>Stick</kbd> Move · <kbd>A</kbd> Pick · <kbd>X/Y</kbd> Action · <kbd>B</kbd> Dash · <kbd>RB/LB</kbd> Emote/Switch</span>
+                </div>
+                <div class="binding-row p5">
+                  <span class="p-badge p5-badge"><span class="shape-star"></span>P5</span>
+                  <span class="binding-keys">Gamepad 5 (or Split-Gamepad): Supports up to 5 simultaneous controllers!</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ONLINE MODE -->
+            <div id="panel-online" class="mode-body hidden">
+              <div id="online-connect-view">
+                <div class="field-label">Callsign</div>
+                <input id="input-player-name" class="text-input" type="text" maxlength="14" placeholder="Captain" value="Controller" />
+
+                <div class="online-actions">
+                  <button id="btn-create-room" class="btn primary full">Create Online Room</button>
+                  <div class="divider-or"><span>OR JOIN WITH CODE</span></div>
+                  <div class="join-row">
+                    <input id="input-room-code" class="text-input code-input" type="text" maxlength="6" placeholder="ABCD" />
+                    <button id="btn-join-room" class="btn secondary">Join</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="online-lobby-view" class="hidden">
+                <div class="room-code-banner">
+                  <div>
+                    <div class="room-code-label">ROOM CODE</div>
+                    <div id="lobby-room-code" class="room-code-value">----</div>
+                  </div>
+                  <div class="room-banner-btns">
+                    <button id="btn-copy-code" class="btn small secondary">Copy</button>
+                    <button id="btn-leave-room" class="btn small danger">Leave</button>
+                  </div>
+                </div>
+                <div class="field-label">Connected Crew (<span id="lobby-player-count">1</span>/5)</div>
+                <div id="lobby-player-list" class="lobby-player-list"></div>
+                <div id="lobby-role-hint" class="lobby-hint">You are the Host. Pick a terminal on the right and launch!</div>
+              </div>
+
+              <div id="online-error" class="error-banner hidden"></div>
+            </div>
+
+            <div class="pro-tips">
+              <strong>Pro Tips:</strong> Deliver the <em>leftmost</em> ticket to build up to a <strong>4x FIFO Combo</strong>. Tap <kbd>E</kbd> to throw supplies across gaps, or press <kbd>Pick</kbd> right after <kbd>Dash</kbd> to <strong>Dash-Drop</strong> trays!
+            </div>
+          </section>
+
+          <!-- Right Column: 7-Level Campaign Selector -->
+          <section class="panel levels-panel">
+            <div class="levels-header">
+              <div>
+                <div class="field-label">7-Terminal Campaign</div>
+                <div id="campaign-star-total" class="campaign-star-total">★ 0 / 28 Stars</div>
+              </div>
+              <button id="btn-launch-game" class="btn launch-btn">
+                <span>LAUNCH SHIFT</span>
+                <span class="launch-arrow">✈</span>
+              </button>
+            </div>
+
+            <div id="level-grid" class="level-grid"></div>
+          </section>
+        </div>
+
+        <footer class="menu-footer">
+          <span id="wasm-status" class="status-pill">Loading WASM simulation…</span>
+          <span class="footer-note">Press <kbd>R</kbd> anytime for Instant Retry · <kbd>Esc</kbd> to Pause</span>
+        </footer>
+      </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pause-overlay" class="overlay-backdrop hidden">
+      <div class="modal-card pause-card">
+        <div class="modal-kicker">SHIFT PAUSED</div>
+        <h2 id="pause-level-title" class="modal-title">Terminal 1</h2>
+        <div class="modal-actions vertical">
+          <button id="btn-resume" class="btn primary large">Resume Shift</button>
+          <button id="btn-pause-retry" class="btn secondary large">Instant Retry (R)</button>
+          <button id="btn-pause-mute" class="btn ghost">Toggle Audio</button>
+          <button id="btn-pause-lobby" class="btn danger-outline">Back to Level Select</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- END-OF-ROUND RESULTS OVERLAY -->
+    <div id="results-overlay" class="overlay-backdrop hidden">
+      <canvas id="confetti-canvas"></canvas>
+      <div class="modal-card results-card">
+        <div class="modal-kicker">SHIFT COMPLETE</div>
+        <h2 id="results-level-title" class="modal-title">Terminal 1 — Open Apron</h2>
+
+        <!-- Animated 1-4 Stars -->
+        <div id="results-stars" class="results-stars" aria-label="Stars Earned">
+          <div class="result-star" data-star="1">★</div>
+          <div class="result-star" data-star="2">★</div>
+          <div class="result-star" data-star="3">★</div>
+          <div class="result-star mastery" data-star="4" title="4th Mastery Star">✦</div>
+        </div>
+        <div id="results-star-caption" class="results-star-caption">2 / 3 Stars</div>
+
+        <!-- Score Breakdown Table -->
+        <div class="results-breakdown">
+          <div class="stat-row">
+            <span>Flights Dispatched</span>
+            <strong id="res-dispatched">0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Speed Tips Earned</span>
+            <strong id="res-tips" class="val-green">+0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Expired Tickets</span>
+            <strong id="res-failed" class="val-red">0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Max FIFO Combo</span>
+            <strong id="res-max-combo" class="val-amber">1x</strong>
+          </div>
+          <div class="stat-row total-row">
+            <span>TOTAL SCORE</span>
+            <strong id="res-total-score">0</strong>
+          </div>
+        </div>
+
+        <div id="results-thresholds" class="results-thresholds"></div>
+
+        <div class="modal-actions row">
+          <button id="btn-results-retry" class="btn secondary">Retry (R)</button>
+          <button id="btn-results-next" class="btn primary">Next Level ✈</button>
+          <button id="btn-results-lobby" class="btn ghost">Level Select</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
